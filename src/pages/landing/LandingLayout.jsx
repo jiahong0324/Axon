@@ -1,20 +1,21 @@
 import { useState, useEffect } from 'react'
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { ChevronRight, Menu, Moon, Sun, X } from 'lucide-react'
+import { ChevronRight, Menu, Moon, X } from 'lucide-react'
 import { useTheme } from '../../components/ThemeProvider'
 import { supabase } from '../../lib/supabase'
 import SplashLoading from '../../components/SplashLoading'
 
-function ThemeToggle({ theme, setTheme }) {
-  const isDark = theme === 'dark'
+function ThemeToggle() {
   return (
     <button
-      className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 transition hover:text-theme-600 dark:text-slate-300 dark:hover:text-white"
-      onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      aria-label="Switch color theme"
+      type="button"
+      disabled
+      className="inline-flex cursor-not-allowed items-center gap-1.5 text-sm font-semibold text-slate-400 opacity-75"
+      title="Light mode coming soon"
+      aria-label="Dark theme active (Light mode coming soon)"
     >
-      {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-      <span>{isDark ? 'Dark' : 'Light'}</span>
+      <Moon className="h-4 w-4" />
+      <span>Dark</span>
     </button>
   )
 }

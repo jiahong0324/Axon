@@ -16,26 +16,20 @@ const accents = {
 }
 
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'dark')
+  const [theme] = useState('dark')
+  const setTheme = () => {}
   const [accentColor, setAccentColor] = useState(() => localStorage.getItem('accentColor') || 'blue')
   const [fontSize, setFontSize] = useState(() => localStorage.getItem('fontSize') || 'medium')
   const [fontFamily, setFontFamily] = useState(() => localStorage.getItem('fontFamily') || 'sans')
   const [compactMode, setCompactMode] = useState(() => localStorage.getItem('compactMode') === 'true')
 
-  const isMounted = useRef({ theme: false, accentColor: false, fontSize: false, fontFamily: false, compactMode: false })
+  const isMounted = useRef({ accentColor: false, fontSize: false, fontFamily: false, compactMode: false })
 
   useEffect(() => {
-    const resolved = theme === 'system'
-      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-      : theme
-    document.documentElement.setAttribute('data-theme', resolved)
-    document.documentElement.classList.toggle('dark', resolved === 'dark')
-    safeSetItem('theme', theme)
-    if (isMounted.current.theme) {
-      updatePreference(null, 'theme', theme)
-    }
-    isMounted.current.theme = true
-  }, [theme])
+    document.documentElement.setAttribute('data-theme', 'dark')
+    document.documentElement.classList.add('dark')
+    safeSetItem('theme', 'dark')
+  }, [])
 
   useEffect(() => {
     document.documentElement.style.setProperty('--accent', accents[accentColor] || accents.blue)
@@ -75,7 +69,6 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     const handleSync = () => {
-      setTheme(localStorage.getItem('theme') || 'dark')
       setAccentColor(localStorage.getItem('accentColor') || 'blue')
       setFontSize(localStorage.getItem('fontSize') || 'medium')
       setFontFamily(localStorage.getItem('fontFamily') || 'sans')

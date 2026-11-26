@@ -1232,8 +1232,38 @@ function Section({ id, title, children }) { return <section id={id} className="c
 function Field({ label, children }) { return <label className="block space-y-1"><span className="label">{label}</span>{children}</label> }
 
 function ThemeSegment({ value, onChange }) {
-  const options = [['dark', '🌙 Dark'], ['light', '☀️ Light'], ['system', '💻 System']]
-  return <div><p className="label">Theme</p><div className="grid grid-cols-3 gap-2">{options.map(([key, label]) => <button key={key} className={`rounded-xl px-3 py-2 text-sm ${value === key ? 'bg-gradient-to-r from-theme-500 to-purple-600 text-white' : 'border border-white/10'}`} onClick={() => onChange(key)}>{label}</button>)}</div></div>
+  const options = [
+    { key: 'dark', label: '🌙 Dark', disabled: false },
+    { key: 'light', label: '☀️ Light', disabled: true, badge: 'Coming Soon' },
+    { key: 'system', label: '💻 System', disabled: true, badge: 'Coming Soon' },
+  ]
+  return (
+    <div>
+      <p className="label">Theme</p>
+      <div className="grid grid-cols-3 gap-2">
+        {options.map(({ key, label, disabled, badge }) => (
+          <button
+            key={key}
+            type="button"
+            disabled={disabled}
+            onClick={() => !disabled && onChange(key)}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-2 text-sm transition ${
+              value === key && !disabled
+                ? 'bg-gradient-to-r from-theme-500 to-purple-600 text-white'
+                : 'border border-white/10'
+            } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+          >
+            <span>{label}</span>
+            {badge && (
+              <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                {badge}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 function Segment({ label, value, onChange, options }) {
