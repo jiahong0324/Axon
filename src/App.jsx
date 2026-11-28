@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import { ThemeProvider } from './components/ThemeProvider'
@@ -6,44 +6,45 @@ import { ToastProvider } from './components/Toast'
 import AuthEmailHandler from './components/AuthEmailHandler'
 import { LanguageProvider } from './components/LanguageProvider'
 import ErrorBoundary from './components/ErrorBoundary'
+import SplashLoading from './components/SplashLoading'
 import { trackPageView } from './lib/telemetry'
 
-import LoginPage from './pages/LoginPage'
-import RegisterPage from './pages/RegisterPage'
-import HomePage from './pages/HomePage'
-import TimetablePage from './pages/TimetablePage'
-import ExercisePage from './pages/ExercisePage'
-import AssignmentPage from './pages/AssignmentPage'
-import ExamPage from './pages/ExamPage'
-import ExamResultsPage from './pages/ExamResultsPage'
-import AIHelperPage from './pages/AIHelperPage'
-import RemindersPage from './pages/RemindersPage'
-import SettingsPage from './pages/SettingsPage'
-import TermsPage from './pages/TermsPage'
-import PrivacyPage from './pages/PrivacyPage'
-import OnboardingPage from './pages/OnboardingPage'
-import UpdatePasswordPage from './pages/UpdatePasswordPage'
-import AuthPage from './pages/AuthPage'
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const RegisterPage = lazy(() => import('./pages/RegisterPage'))
+const HomePage = lazy(() => import('./pages/HomePage'))
+const TimetablePage = lazy(() => import('./pages/TimetablePage'))
+const ExercisePage = lazy(() => import('./pages/ExercisePage'))
+const AssignmentPage = lazy(() => import('./pages/AssignmentPage'))
+const ExamPage = lazy(() => import('./pages/ExamPage'))
+const ExamResultsPage = lazy(() => import('./pages/ExamResultsPage'))
+const AIHelperPage = lazy(() => import('./pages/AIHelperPage'))
+const RemindersPage = lazy(() => import('./pages/RemindersPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const TermsPage = lazy(() => import('./pages/TermsPage'))
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
+const UpdatePasswordPage = lazy(() => import('./pages/UpdatePasswordPage'))
+const AuthPage = lazy(() => import('./pages/AuthPage'))
 
-import ManagerDashboard from './pages/manager/ManagerDashboard'
-import ManagerStudentsPage from './pages/manager/ManagerStudentsPage'
-import ManagerStudentDetail from './pages/manager/ManagerStudentDetail'
-import ManagerAnnouncementsPage from './pages/manager/ManagerAnnouncementsPage'
-import ManagerReportsPage from './pages/manager/ManagerReportsPage'
-import ManagerActivityPage from './pages/manager/ManagerActivityPage'
-import ManagerSettingsPage from './pages/manager/ManagerSettingsPage'
-import ManagerFeedbackPage from './pages/manager/ManagerFeedbackPage'
-import ManagerBlogPage from './pages/manager/ManagerBlogPage'
-import ManagerAIChatsPage from './pages/manager/ManagerAIChatsPage'
-import ManagerMonitoringPage from './pages/manager/ManagerMonitoringPage'
+const ManagerDashboard = lazy(() => import('./pages/manager/ManagerDashboard'))
+const ManagerStudentsPage = lazy(() => import('./pages/manager/ManagerStudentsPage'))
+const ManagerStudentDetail = lazy(() => import('./pages/manager/ManagerStudentDetail'))
+const ManagerAnnouncementsPage = lazy(() => import('./pages/manager/ManagerAnnouncementsPage'))
+const ManagerReportsPage = lazy(() => import('./pages/manager/ManagerReportsPage'))
+const ManagerActivityPage = lazy(() => import('./pages/manager/ManagerActivityPage'))
+const ManagerSettingsPage = lazy(() => import('./pages/manager/ManagerSettingsPage'))
+const ManagerFeedbackPage = lazy(() => import('./pages/manager/ManagerFeedbackPage'))
+const ManagerBlogPage = lazy(() => import('./pages/manager/ManagerBlogPage'))
+const ManagerAIChatsPage = lazy(() => import('./pages/manager/ManagerAIChatsPage'))
+const ManagerMonitoringPage = lazy(() => import('./pages/manager/ManagerMonitoringPage'))
 
-import LandingLayout from './pages/landing/LandingLayout'
-import LandingHome from './pages/landing/LandingHome'
-import LandingBlog from './pages/landing/LandingBlog'
-import LandingArticle from './pages/landing/LandingArticle'
-import LandingFAQ from './pages/landing/LandingFAQ'
-import LandingContact from './pages/landing/LandingContact'
-import LandingHelo from './pages/landing/LandingHelo'
+const LandingLayout = lazy(() => import('./pages/landing/LandingLayout'))
+const LandingHome = lazy(() => import('./pages/landing/LandingHome'))
+const LandingBlog = lazy(() => import('./pages/landing/LandingBlog'))
+const LandingArticle = lazy(() => import('./pages/landing/LandingArticle'))
+const LandingFAQ = lazy(() => import('./pages/landing/LandingFAQ'))
+const LandingContact = lazy(() => import('./pages/landing/LandingContact'))
+const LandingHelo = lazy(() => import('./pages/landing/LandingHelo'))
 
 function SplashController() {
   const location = useLocation()
@@ -74,6 +75,7 @@ export default function App() {
               <SplashController />
               <TelemetryWatcher />
               <AuthEmailHandler />
+              <Suspense fallback={<SplashLoading />}>
               <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
@@ -116,6 +118,7 @@ export default function App() {
               <Route path="/manager/settings" element={<ProtectedRoute requireRole="manager"><ManagerSettingsPage /></ProtectedRoute>} />
               <Route path="*" element={<Navigate to="/home" />} />
             </Routes>
+              </Suspense>
           </BrowserRouter>
         </ToastProvider>
       </ThemeProvider>
