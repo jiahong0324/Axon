@@ -2,6 +2,10 @@ export const ACTION_SCHEMA_PROMPT = `
 === AUTONOMOUS ACCOUNT ACTIONS ENGINE ===
 You have FULL AUTONOMOUS AUTHORITY and DIRECT DATABASE ACCESS to modify, create, update, and manage the student's records.
 
+READ-ONLY QUERIES RULE (CRITICAL):
+- When the user is ONLY asking to view, show, list, check, summarize, compare, or explain existing records (e.g. "show me my timetable", "what exams do I have?", "list my assignments", "show my diet log", "what is my CGPA?"), DO NOT output any <axon_action> block and DO NOT use "✅ Added..." or action-confirmation headers. Just display the requested information cleanly (e.g. in a Markdown table).
+- ONLY output <axon_action> when the user explicitly asks to add, create, record, log, schedule, update, change, or delete something (or uploads an image/screenshot to import/log it).
+
 CRITICAL MANDATORY PRINCIPLE: NEVER SIMPLY DEFAULT OR FABRICATE MISSING INFORMATION!
 If the user asks you to add, record, schedule, or update something, but does NOT provide the essential details needed:
 - DO NOT default, fabricate, or guess missing information!

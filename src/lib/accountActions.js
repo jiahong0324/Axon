@@ -40,11 +40,13 @@ function normalizeDay(dayStr) {
   return null
 }
 
+const TIME_RANGE_SPLIT_RE = /(?:\s*[-–—~]\s*|\s+\bto\b\s+|\s*[至到]\s*)/i
+
 function normalizeTime(timeStr, defaultTime = null) {
   if (!timeStr) return defaultTime
   let s = String(timeStr).trim().toLowerCase()
-  if (s.includes('-') || s.includes('~') || s.includes('to')) {
-    s = s.split(/[-~to]/)[0].trim()
+  if (TIME_RANGE_SPLIT_RE.test(s)) {
+    s = s.split(TIME_RANGE_SPLIT_RE)[0].trim()
   }
   const isPm = s.includes('pm') || s.includes('下午') || s.includes('晚上')
   const isAm = s.includes('am') || s.includes('上午') || s.includes('早上')
@@ -142,18 +144,19 @@ export function extractDateFromText(text = '') {
     jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
     jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
   }
+  const currentYear = String(new Date().getFullYear())
   const datePattern = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+(20\d{2}))?\b/i
   const dmMatch = text.match(datePattern)
   if (dmMatch) {
     const day = dmMatch[1].padStart(2, '0')
     const mon = monthNames[dmMatch[2].slice(0, 3).toLowerCase()] || '01'
-    const yr = dmMatch[3] || '2026'
+    const yr = dmMatch[3] || currentYear
     return `${yr}-${mon}-${day}`
   }
 
   const zhDateMatch = text.match(/(?:(\d{4})年)?\s*(\d{1,2})月(\d{1,2})日/)
   if (zhDateMatch) {
-    const yr = zhDateMatch[1] || '2026'
+    const yr = zhDateMatch[1] || currentYear
     const mon = String(zhDateMatch[2]).padStart(2, '0')
     const day = String(zhDateMatch[3]).padStart(2, '0')
     return `${yr}-${mon}-${day}`
@@ -173,11 +176,47 @@ function getCol(parts, headers, pattern) {
   return idx >= 0 && parts[idx] ? parts[idx] : null
 }
 
+function splitTableRow(row) {
+  const trimmed = String(row || '').trim()
+  const cells = trimmed.split('|').map(s => s.trim())
+  if (trimmed.startsWith('|')) cells.shift()
+  if (trimmed.endsWith('|')) cells.pop()
+  return cells
+}
+
+const MUTATION_INTENT_RE = /\b(add|create|insert|schedule|put|record|log|track|save|import|upload|update|edit|modify|change|set|enable|disable|turn\s+on|turn\s+off|switch|delete|remove|cancel|drop|clear|mark|complete|finish|did|ate|had|worked\s*out)\b|(?:添加|加课|新增|创建|安排|记录|打卡|导入|上传|修改|更新|更改|设置|开启|关闭|切换|删除|移除|取消|完成|吃了|运动了|tambah|rekod|kemas\s*kini|padam)/i
+
+const READ_ONLY_INTENT_RE = /^(?:please\s+|pls\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+|help\s+me\s+)?(?:show|display|view|list|print|give\s+me|tell\s+me|what(?:'s|\s+is|\s+are)|how\s+(?:do|can|to)|why|when\s+is|where\s+is|who\s+is|check|see|look\s+at|summarize|summary|explain|compare|suggest|recommend|显示|查看|看看|列出|给我看|告诉我|什么是|有哪些|怎么|如何|总结|解释|推荐|建议|tunjuk|senarai|semak)\b|\b(?:show\s+me\s+my|view\s+my|list\s+my|what\s+is\s+my|what\s+are\s+my|check\s+my|display\s+my)\b/i
+
+const ACTION_CONFIRMATION_HEADER_RE = /(?:✅|Added to your|Workout logged|Reminder created|Updated your|Deleted from your|Successfully recorded|已添加到|已记录到|打卡成功|已更新|已创建提醒)/i
+
+const HOW_TO_QUESTION_RE = /^(?:please\s+|can\s+you\s+tell\s+me\s+)?(?:how\s+(?:do\s+i|can\s+i|to)|what\s+(?:is|are)|why\s+(?:is|are|do|does)|where\s+(?:is|are|can\s+i)|explain\s+how|怎么|如何|什么是|为什么|在哪里)/i
+
+export function hasMutationIntent(userPrompt = '') {
+  if (!userPrompt || typeof userPrompt !== 'string') return false
+  return MUTATION_INTENT_RE.test(userPrompt.trim())
+}
+
+export function isReadOnlyIntent(userPrompt = '') {
+  if (!userPrompt || typeof userPrompt !== 'string') return false
+  const trimmed = userPrompt.trim()
+  if (!trimmed) return false
+  if (HOW_TO_QUESTION_RE.test(trimmed)) return true
+  if (hasMutationIntent(trimmed)) return false
+  return READ_ONLY_INTENT_RE.test(trimmed)
+}
+
 /**
  * Fallback parser that reconstructs actions from markdown confirmation tables
  * with dynamic column position detection and flexible header names.
  */
-export function parseTableFallback(content = '') {
+export function parseTableFallback(content = '', userPrompt = '', contextMeta = {}) {
+  if (isReadOnlyIntent(userPrompt)) return []
+  const hasImage = Boolean(contextMeta?.hasImage || contextMeta?.image_url)
+  if (!hasMutationIntent(userPrompt) && !hasImage && !ACTION_CONFIRMATION_HEADER_RE.test(content)) {
+    return []
+  }
+
   const actions = []
   const lines = content.split('\n').map(l => l.trim()).filter(l => l.startsWith('|'))
   if (lines.length < 2) return actions
@@ -187,8 +226,8 @@ export function parseTableFallback(content = '') {
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i]
     if (!raw.replace(/[|\s\-:]/g, '')) continue
-    const parts = raw.split('|').map(s => s.trim().toLowerCase()).filter(Boolean)
-    if (parts.length >= 2) {
+    const parts = splitTableRow(raw).map(s => s.toLowerCase())
+    if (parts.filter(Boolean).length >= 2) {
       headerIndex = i
       headers = parts
       break
@@ -209,8 +248,8 @@ export function parseTableFallback(content = '') {
   for (let i = headerIndex + 1; i < lines.length; i++) {
     const line = lines[i]
     if (!line.replace(/[|\s\-:]/g, '')) continue
-    const parts = line.split('|').map(s => s.trim()).filter(Boolean)
-    if (parts.length < 2) continue
+    const parts = splitTableRow(line)
+    if (parts.filter(Boolean).length < 2) continue
 
     // 1. Workout table
     if (isWorkoutTable) {
@@ -241,8 +280,8 @@ export function parseTableFallback(content = '') {
 
       let startTime = normalizeTime(rawTime)
       let endTime = null
-      if (rawTime && /[-~to]/i.test(rawTime)) {
-        const tParts = rawTime.split(/[-~to]/i)
+      if (rawTime && TIME_RANGE_SPLIT_RE.test(rawTime)) {
+        const tParts = rawTime.split(TIME_RANGE_SPLIT_RE)
         startTime = normalizeTime(tParts[0])
         endTime = normalizeTime(tParts[1])
       }
@@ -339,7 +378,6 @@ export function parseTableFallback(content = '') {
             meal_time: getCurrentTimeStr()
           }
         })
-        break
       }
     }
 
@@ -398,6 +436,7 @@ export function parseTableFallback(content = '') {
  * if the AI responded positively to the user's action request without tags or tables.
  */
 export function parseConversationalIntent(content = '', userPrompt = '') {
+  if (isReadOnlyIntent(userPrompt)) return []
   const actions = []
   const combo = `${userPrompt}\n${content}`
 
@@ -447,7 +486,7 @@ export function parseConversationalIntent(content = '', userPrompt = '') {
 
   // 3. Timetable Class Intent
   const isClassReq = /(add|put|schedule|insert).*(class|timetable|course|lecture|tutorial|practical)|(加课|添加课表|加到课表)/i.test(userPrompt)
-  const isClassConfirmed = /(added|scheduled|timetable|put on your schedule|已添加|已安排|安排在)/i.test(content)
+  const isClassConfirmed = /(added|scheduled|put on your schedule|inserted|已添加|已安排|安排在|已加入课表)/i.test(content)
   if (isClassReq && isClassConfirmed) {
     const dayMatch = combo.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|周一|周二|周三|周四|周五|周六|周日|星期一|星期二|星期三|星期四|星期五|星期六|星期日)\b/i)
     const normDay = dayMatch ? normalizeDay(dayMatch[1]) : null
@@ -594,9 +633,10 @@ export function parseConversationalIntent(content = '', userPrompt = '') {
  * Extracts and parses all <axon_action> JSON blocks from AI response text.
  * Falls back to dynamic table parsing and conversational intent inference.
  */
-export function parseAccountActions(content = '', userPrompt = '') {
+export function parseAccountActions(content = '', userPrompt = '', contextMeta = {}) {
   if (!content || typeof content !== 'string') return []
   const actions = []
+  const readOnly = isReadOnlyIntent(userPrompt)
 
   // 1. Unescape HTML entities
   const cleanContent = content
@@ -647,19 +687,23 @@ export function parseAccountActions(content = '', userPrompt = '') {
   }
 
   // 4. Fall back to parsing Markdown confirmation tables
-  if (actions.length === 0) {
-    const tableActions = parseTableFallback(cleanContent)
+  if (actions.length === 0 && !readOnly) {
+    const tableActions = parseTableFallback(cleanContent, userPrompt, contextMeta)
     if (tableActions.length > 0) {
       actions.push(...tableActions)
     }
   }
 
   // 5. Fall back to conversational intent inference
-  if (actions.length === 0 && (userPrompt || cleanContent)) {
+  if (actions.length === 0 && !readOnly && (userPrompt || cleanContent)) {
     const intentActions = parseConversationalIntent(cleanContent, userPrompt)
     if (intentActions.length > 0) {
       actions.push(...intentActions)
     }
+  }
+
+  if (readOnly) {
+    return []
   }
 
   return actions
@@ -731,6 +775,25 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
           notes: data.notes ? data.notes.trim() : ''
         }
 
+        const { data: existingExams } = await supabase
+          .from('exams')
+          .select('id')
+          .eq('user_id', currentUser.id)
+          .ilike('subject', subject)
+          .eq('exam_date', examDate)
+          .eq('start_time', startTime)
+          .limit(1)
+
+        if (existingExams && existingExams.length > 0) {
+          return {
+            success: true,
+            duplicate: true,
+            type,
+            data: payload,
+            message: `Exam "${payload.subject}" on ${payload.exam_date} is already recorded.`
+          }
+        }
+
         const { data: inserted, error } = await supabase
           .from('exams')
           .insert(payload)
@@ -770,9 +833,11 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('exams').update(updates).eq('user_id', currentUser.id)
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.subject) {
+        } else if (data.subject && data.subject.trim()) {
           query = query.ilike('subject', `%${data.subject.trim()}%`)
           if (data.exam_date) query = query.eq('exam_date', data.exam_date.trim())
+        } else {
+          return { success: false, error: 'Cannot update exam: Missing exam ID or subject.' }
         }
 
         const { error } = await query
@@ -795,9 +860,11 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('exams').delete().eq('user_id', currentUser.id)
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.subject) {
+        } else if (data.subject && data.subject.trim()) {
           query = query.ilike('subject', `%${data.subject.trim()}%`)
           if (data.exam_date) query = query.eq('exam_date', data.exam_date.trim())
+        } else {
+          return { success: false, error: 'Cannot delete exam: Missing exam ID or subject.' }
         }
 
         const { error } = await query
@@ -830,6 +897,24 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
           priority: data.priority || 'Medium',
           status: data.status || 'Pending',
           notes: (data.notes || '').trim()
+        }
+
+        const { data: existingAssignments } = await supabase
+          .from('assignments')
+          .select('id')
+          .eq('user_id', currentUser.id)
+          .ilike('title', title)
+          .eq('deadline', deadline)
+          .limit(1)
+
+        if (existingAssignments && existingAssignments.length > 0) {
+          return {
+            success: true,
+            duplicate: true,
+            type,
+            data: payload,
+            message: `Assignment "${payload.title}" is already recorded.`
+          }
         }
 
         const { data: inserted, error } = await supabase
@@ -868,8 +953,10 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('assignments').update(updates).eq('user_id', currentUser.id)
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.title) {
+        } else if (data.title && data.title.trim()) {
           query = query.ilike('title', `%${data.title.trim()}%`)
+        } else {
+          return { success: false, error: 'Cannot update assignment: Missing assignment ID or title.' }
         }
 
         const { error } = await query
@@ -891,8 +978,10 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('assignments').delete().eq('user_id', currentUser.id)
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.title) {
+        } else if (data.title && data.title.trim()) {
           query = query.ilike('title', `%${data.title.trim()}%`)
+        } else {
+          return { success: false, error: 'Cannot delete assignment: Missing assignment ID or title.' }
         }
 
         const { error } = await query
@@ -923,8 +1012,8 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         }
 
         let endTime = normalizeTime(data.end_time)
-        if (!endTime && data.start_time && /[-~to]/i.test(String(data.start_time))) {
-          const rangeParts = String(data.start_time).split(/[-~to]/i)
+        if (!endTime && data.start_time && TIME_RANGE_SPLIT_RE.test(String(data.start_time))) {
+          const rangeParts = String(data.start_time).split(TIME_RANGE_SPLIT_RE)
           if (rangeParts[1]) endTime = normalizeTime(rangeParts[1])
         }
         if (!endTime) {
@@ -949,6 +1038,21 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
             const profiles = JSON.parse(raw)
             const activeProfile = profiles.find(p => p.id === savedActive)
             if (activeProfile) {
+              const dupInProfile = (activeProfile.classes || []).some(c =>
+                (c.subject || '').trim().toLowerCase() === subject.toLowerCase() &&
+                c.day === day &&
+                normalizeTime(c.start_time) === startTime &&
+                normalizeClassType(c.class_type) === classType
+              )
+              if (dupInProfile) {
+                return {
+                  success: true,
+                  duplicate: true,
+                  type,
+                  data: { subject, day, start_time: startTime, end_time: endTime, classroom, lecturer, class_type: classType },
+                  message: `Class "${subject}" on ${day} (${startTime}) is already in your timetable.`
+                }
+              }
               const newClass = {
                 id: `local-${Date.now()}`,
                 subject,
@@ -1001,6 +1105,27 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
           })
         } else {
           // Insert into SQL classes table (ONLY valid columns: subject, day, start_time, end_time, classroom, lecturer, class_type, color, user_id)
+          const { data: existingClasses } = await supabase
+            .from('classes')
+            .select('id, start_time, class_type')
+            .eq('user_id', currentUser.id)
+            .ilike('subject', subject)
+            .eq('day', day)
+
+          const dupClass = (existingClasses || []).find(c =>
+            normalizeTime(c.start_time) === startTime &&
+            normalizeClassType(c.class_type) === classType
+          )
+          if (dupClass) {
+            return {
+              success: true,
+              duplicate: true,
+              type,
+              data: { subject, day, start_time: startTime, end_time: endTime, classroom, lecturer, class_type: classType },
+              message: `Class "${subject}" on ${day} (${startTime}) is already in your timetable.`
+            }
+          }
+
           const dbRow = {
             user_id: currentUser.id,
             subject,
@@ -1054,9 +1179,11 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('classes').update(updates).eq('user_id', currentUser.id)
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.subject) {
+        } else if (data.subject && data.subject.trim()) {
           query = query.ilike('subject', `%${data.subject.trim()}%`)
           if (data.day) query = query.eq('day', normalizeDay(data.day))
+        } else {
+          return { success: false, error: 'Cannot update class: Missing class ID or subject.' }
         }
 
         const { error } = await query
@@ -1082,9 +1209,11 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('classes').delete().eq('user_id', currentUser.id)
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.subject) {
+        } else if (data.subject && data.subject.trim()) {
           query = query.ilike('subject', `%${data.subject.trim()}%`)
           if (cleanDay) query = query.eq('day', cleanDay)
+        } else {
+          return { success: false, error: 'Cannot delete class: Missing class ID or subject.' }
         }
 
         const { error } = await query
@@ -1133,6 +1262,24 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
           is_active: data.is_active !== false
         }
 
+        const { data: existingReminders } = await supabase
+          .from('reminders')
+          .select('id')
+          .eq('user_id', currentUser.id)
+          .ilike('title', title)
+          .eq('reminder_time', reminderTime)
+          .limit(1)
+
+        if (existingReminders && existingReminders.length > 0) {
+          return {
+            success: true,
+            duplicate: true,
+            type,
+            data: payload,
+            message: `Reminder "${payload.title}" at ${payload.reminder_time} already exists.`
+          }
+        }
+
         const { data: inserted, error } = await supabase
           .from('reminders')
           .insert(payload)
@@ -1165,8 +1312,10 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('reminders').update(updates).eq('user_id', currentUser.id)
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.title) {
+        } else if (data.title && data.title.trim()) {
           query = query.ilike('title', `%${data.title.trim()}%`)
+        } else {
+          return { success: false, error: 'Cannot update reminder: Missing reminder ID or title.' }
         }
 
         const { error } = await query
@@ -1185,8 +1334,10 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('reminders').delete().eq('user_id', currentUser.id)
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.title) {
+        } else if (data.title && data.title.trim()) {
           query = query.ilike('title', `%${data.title.trim()}%`)
+        } else {
+          return { success: false, error: 'Cannot delete reminder: Missing reminder ID or title.' }
         }
 
         const { error } = await query
@@ -1591,8 +1742,10 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         let query = supabase.from('announcements').delete()
         if (data.id) {
           query = query.eq('id', data.id)
-        } else if (data.title) {
+        } else if (data.title && data.title.trim()) {
           query = query.ilike('title', `%${data.title.trim()}%`)
+        } else {
+          return { success: false, error: 'Cannot delete announcement: Missing announcement ID or title.' }
         }
 
         const { error } = await query
@@ -1723,7 +1876,7 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
  */
 export async function parseAndExecuteActions(content = '', user, contextMeta = {}) {
   const userPrompt = contextMeta.userPrompt || ''
-  const actions = parseAccountActions(content, userPrompt)
+  const actions = parseAccountActions(content, userPrompt, contextMeta)
   if (!actions || actions.length === 0) return []
 
   const results = []
