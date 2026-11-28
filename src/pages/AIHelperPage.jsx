@@ -23,12 +23,17 @@ import {
   CalendarPlus,
   ListTodo,
   Dumbbell,
-  Utensils
+  Utensils,
+  RotateCcw,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowUpRight
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { buildUserContext } from '../lib/buildUserContext'
 import { askGroq, analyzeImageWithGroq, transcribeAudioWithGroq } from '../lib/groq'
-import { parseAndExecuteActions, stripActionTags } from '../lib/accountActions'
+import { parseAndExecuteActions, executeAccountAction, undoAccountAction, stripActionTags } from '../lib/accountActions'
 import { markdownToHtml } from '../lib/utils'
 import { useLanguage } from '../components/LanguageProvider'
 import { useToast } from '../components/Toast'
@@ -158,6 +163,7 @@ function safelyPersistChat(key, chatMessages) {
 }
 
 export default function AIHelperPage({ role = 'student' }) {
+  const navigate = useNavigate()
   const isManager = role === 'manager'
   const welcomeMessage = isManager ? managerWelcome : studentWelcome
   const quickActions = isManager ? managerActions : studentActions
@@ -182,10 +188,23 @@ export default function AIHelperPage({ role = 'student' }) {
   const [syncingCloud, setSyncingCloud] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [isTranscribing, setIsTranscribing] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
   const textareaRef = useRef(null)
   const fileInputRef = useRef(null)
   const mediaRecorderRef = useRef(null)
   const audioChunksRef = useRef([])
+  const blurTimeoutRef = useRef(null)
+  const loadingRef = useRef(false)
+
+  useEffect(() => {
+    loadingRef.current = loading
+  }, [loading])
+
+  useEffect(() => {
+    return () => {
+      if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -206,7 +225,7 @@ export default function AIHelperPage({ role = 'student' }) {
     })
 
     function handleAutoRefresh() {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !loadingRef.current) {
         syncAIChatWithSupabase()
       }
     }
@@ -304,6 +323,9 @@ export default function AIHelperPage({ role = 'student' }) {
   }
 
   async function clearChatHistory() {
+    const confirmMsg = language === 'zh' ? '确定要清空所有聊天记录吗？' : 'Clear all chat history?'
+    if (!window.confirm(confirmMsg)) return
+
     setMessages([welcomeMessage])
     safelyPersistChat(isManager ? 'aiManagerChat' : 'aiChat', [welcomeMessage])
     try {
@@ -321,19 +343,18 @@ export default function AIHelperPage({ role = 'student' }) {
     } catch (e) {}
   }
 
-  function handleImageSelect(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    
+  function processImageFile(file) {
+    if (!file || !file.type?.startsWith('image/')) return false
+
     const reader = new FileReader()
-    reader.onload = (e) => {
+    reader.onload = (ev) => {
       const img = new Image()
       img.onload = () => {
         const canvas = document.createElement('canvas')
         let width = img.width
         let height = img.height
         const maxDim = 1280
-        
+
         if (width > maxDim || height > maxDim) {
           if (width > height) {
             height = Math.round((height * maxDim) / width)
@@ -343,7 +364,7 @@ export default function AIHelperPage({ role = 'student' }) {
             height = maxDim
           }
         }
-        
+
         canvas.width = width
         canvas.height = height
         const ctx = canvas.getContext('2d')
@@ -374,17 +395,55 @@ export default function AIHelperPage({ role = 'student' }) {
           url: dataUrl,
           base64: dataUrl.split(',')[1],
           storageThumbnail: storageThumb,
-          mimeType: 'image/jpeg'
+          mimeType: 'image/jpeg',
+          file
         })
       }
-      img.src = e.target.result
+      img.onerror = () => {
+        showToast(language === 'zh' ? '无法读取该图片格式，请换一张图片试试' : 'Could not load this image format.', 'error')
+      }
+      img.src = ev.target.result
     }
     reader.readAsDataURL(file)
+    return true
+  }
+
+  function handleImageSelect(e) {
+    const file = e.target.files?.[0]
+    if (file) processImageFile(file)
+  }
+
+  function handlePaste(e) {
+    const items = Array.from(e.clipboardData?.items || [])
+    const imageItem = items.find(item => item.type?.startsWith('image/'))
+    const file = imageItem?.getAsFile() || Array.from(e.clipboardData?.files || []).find(f => f.type?.startsWith('image/'))
+    if (file) {
+      e.preventDefault()
+      processImageFile(file)
+    }
+  }
+
+  function handleDragOver(e) {
+    if (e.dataTransfer?.types?.includes('Files')) {
+      e.preventDefault()
+      setIsDragging(true)
+    }
+  }
+
+  function handleDragLeave(e) {
+    if (e.currentTarget.contains(e.relatedTarget)) return
+    setIsDragging(false)
+  }
+
+  function handleDrop(e) {
+    e.preventDefault()
+    setIsDragging(false)
+    const file = Array.from(e.dataTransfer?.files || []).find(f => f.type?.startsWith('image/'))
+    if (file) processImageFile(file)
   }
 
   function removeImage() {
     if (selectedImage) {
-      URL.revokeObjectURL(selectedImage.url)
       setSelectedImage(null)
     }
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -462,21 +521,37 @@ export default function AIHelperPage({ role = 'student' }) {
     return () => document.body.classList.remove('keyboard-open')
   }, [focused])
 
+  function handleTextareaFocus() {
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current)
+      blurTimeoutRef.current = null
+    }
+    setFocused(true)
+  }
+
+  function handleTextareaBlur() {
+    // Delay unfocus layout changes slightly so tapping Send/Upload/Mic on mobile
+    // fires onClick before the composer shifts position.
+    if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
+    blurTimeoutRef.current = setTimeout(() => {
+      setFocused(false)
+      blurTimeoutRef.current = null
+    }, 160)
+  }
+
   async function sendMessage() {
     if ((!input.trim() && !selectedImage) || loading) return
     const userText = input.trim()
     const imgData = selectedImage
     const ta = textareaRef.current
 
+    setInput('')
+    setSelectedImage(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+
     if (ta) {
       ta.blur()
     }
-
-    setTimeout(() => {
-      setInput('')
-      setSelectedImage(null)
-      if (fileInputRef.current) fileInputRef.current.value = ''
-    }, 150)
 
     const safeUserText = userText || (imgData ? '[Attached Study Image / Diagram]' : '[Message]')
     const newMsg = {
@@ -508,15 +583,22 @@ export default function AIHelperPage({ role = 'student' }) {
         answer = await askGroq(userText, context, messages)
       }
 
-      // Execute autonomous account actions requested by user
+      // Execute autonomous account actions requested by user (hold destructive delete_* for confirmation)
       const { data: { user: currentUser } } = await supabase.auth.getUser()
       const actionResults = await parseAndExecuteActions(answer, currentUser, {
         image_url: imgData?.storageThumbnail || null,
-        userPrompt: userText
+        userPrompt: userText,
+        skipDestructive: true
       })
+      const executed = []
+      const pendingConfirm = []
       if (actionResults && actionResults.length > 0) {
-        const successes = actionResults.filter(r => r.success)
+        const successes = actionResults.filter(r => r.success && !r.pendingConfirmation)
+        const pending = actionResults.filter(r => r.pendingConfirmation)
         const failures = actionResults.filter(r => !r.success)
+        executed.push(...successes)
+        pendingConfirm.push(...pending)
+
         if (failures.length > 0) {
           console.error('Account action execution errors:', failures)
           showToast(`Action note: ${failures[0].error || 'Could not complete action'}`, 'error')
@@ -524,9 +606,19 @@ export default function AIHelperPage({ role = 'student' }) {
         if (successes.length > 0) {
           showToast(successes.length === 1 ? successes[0].message : `Successfully recorded ${successes.length} items to your account!`, 'success')
         }
+        if (pending.length > 0) {
+          showToast('Please confirm the delete action below.', 'info')
+        }
       }
 
-      const assistantMsg = { role: 'assistant', content: answer, timestamp: new Date() }
+      const assistantMsg = {
+        role: 'assistant',
+        content: answer,
+        timestamp: new Date(),
+        ...(executed.length > 0 || pendingConfirm.length > 0
+          ? { actionMeta: { executed, pendingConfirm } }
+          : {})
+      }
       setMessages(prev => [...prev, assistantMsg])
       saveMessageToCloud(assistantMsg)
     } catch (err) {
@@ -545,9 +637,77 @@ export default function AIHelperPage({ role = 'student' }) {
   }
 
   function handleKeyDown(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
       e.preventDefault()
       sendMessage()
+    }
+  }
+
+  async function handleConfirmPendingAction(msgIndex, pendingIndex) {
+    const targetMsg = messages[msgIndex]
+    const pendingItem = targetMsg?.actionMeta?.pendingConfirm?.[pendingIndex]
+    if (!pendingItem?.action) return
+
+    const { data: { user: currentUser } } = await supabase.auth.getUser()
+    const res = await executeAccountAction(pendingItem.action, currentUser)
+    if (res.success) {
+      showToast(res.message || 'Action completed', 'success')
+      setMessages(prev => prev.map((m, idx) => {
+        if (idx !== msgIndex || !m.actionMeta) return m
+        return {
+          ...m,
+          actionMeta: {
+            executed: [...(m.actionMeta.executed || []), res],
+            pendingConfirm: (m.actionMeta.pendingConfirm || []).filter((_, pIdx) => pIdx !== pendingIndex)
+          }
+        }
+      }))
+    } else {
+      showToast(res.error || 'Could not complete action', 'error')
+    }
+  }
+
+  function handleDismissPendingAction(msgIndex, pendingIndex) {
+    setMessages(prev => prev.map((m, idx) => {
+      if (idx !== msgIndex || !m.actionMeta) return m
+      return {
+        ...m,
+        actionMeta: {
+          ...m.actionMeta,
+          pendingConfirm: (m.actionMeta.pendingConfirm || []).filter((_, pIdx) => pIdx !== pendingIndex)
+        }
+      }
+    }))
+  }
+
+  async function handleUndoExecutedActions(msgIndex) {
+    const targetMsg = messages[msgIndex]
+    const executed = targetMsg?.actionMeta?.executed || []
+    const undoable = executed.filter(item => !item.undone && !item.duplicate && ['add_class', 'add_exam', 'add_assignment', 'add_reminder', 'log_diet'].includes(item.type))
+    if (undoable.length === 0) return
+
+    const { data: { user: currentUser } } = await supabase.auth.getUser()
+    let undoneCount = 0
+    for (const item of undoable) {
+      const res = await undoAccountAction(item, currentUser)
+      if (res.success) undoneCount++
+    }
+    if (undoneCount > 0) {
+      showToast(`Undid ${undoneCount} action${undoneCount > 1 ? 's' : ''}.`, 'success')
+      setMessages(prev => prev.map((m, idx) => {
+        if (idx !== msgIndex || !m.actionMeta) return m
+        return {
+          ...m,
+          actionMeta: {
+            ...m.actionMeta,
+            executed: (m.actionMeta.executed || []).map(item =>
+              undoable.includes(item) ? { ...item, undone: true } : item
+            )
+          }
+        }
+      }))
+    } else {
+      showToast('Could not undo action.', 'error')
     }
   }
 
@@ -603,7 +763,13 @@ export default function AIHelperPage({ role = 'student' }) {
         </div>
       </aside>
 
-      <section className="ai-chatbox flex min-h-0 flex-1 flex-col overflow-hidden md:card md:p-0">
+      <section
+        className={`ai-chatbox relative flex min-h-0 flex-1 flex-col overflow-hidden md:card md:p-0 ${isDragging ? 'ring-2 ring-theme-400/70' : ''}`}
+        onPaste={handlePaste}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
         <header className="ai-chat-header flex shrink-0 items-center justify-between border-b px-4 py-3 md:px-5 md:py-4" style={{ borderColor: 'var(--border)' }}>
           <div className="flex min-w-0 items-center gap-3">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-theme-500 to-purple-600 text-white shadow-lg shadow-theme-500/20">
@@ -624,7 +790,19 @@ export default function AIHelperPage({ role = 'student' }) {
         <div className="ai-message-list scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3.5 md:px-5 md:py-5">
           <div className="flex-1" />
           {loading && <TypingIndicator />}
-          {[...messages].reverse().map((msg, i) => <Message key={`msg-${messages.length - 1 - i}`} msg={msg} />)}
+          {[...messages].reverse().map((msg, i) => {
+            const msgIndex = messages.length - 1 - i
+            return (
+              <Message
+                key={`msg-${msgIndex}`}
+                msg={msg}
+                onConfirmPending={pIdx => handleConfirmPendingAction(msgIndex, pIdx)}
+                onDismissPending={pIdx => handleDismissPendingAction(msgIndex, pIdx)}
+                onUndo={() => handleUndoExecutedActions(msgIndex)}
+                onNavigate={path => navigate(path)}
+              />
+            )
+          })}
         </div>
 
         <div className="ai-composer-wrap shrink-0 border-t backdrop-blur-xl md:border-0" style={{ borderColor: 'var(--border)' }}>
@@ -689,6 +867,8 @@ export default function AIHelperPage({ role = 'student' }) {
                 type="button"
                 className="mb-1 ml-1 flex h-8 w-8 min-h-[32px] min-w-[32px] shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
                 onClick={() => fileInputRef.current?.click()}
+                onPointerDown={e => e.preventDefault()}
+                onMouseDown={e => e.preventDefault()}
                 title="Upload Image"
               >
                 <ImagePlus className="h-4 w-4 shrink-0" />
@@ -704,8 +884,8 @@ export default function AIHelperPage({ role = 'student' }) {
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
+                onFocus={handleTextareaFocus}
+                onBlur={handleTextareaBlur}
               />
               <button
                 type="button"
@@ -717,6 +897,8 @@ export default function AIHelperPage({ role = 'student' }) {
                     : 'text-slate-400 hover:bg-white/10 hover:text-white'
                 }`}
                 onClick={isRecording ? stopVoiceRecording : startVoiceRecording}
+                onPointerDown={e => e.preventDefault()}
+                onMouseDown={e => e.preventDefault()}
                 disabled={isTranscribing || loading}
                 title={t('ai.voiceRecord')}
               >
@@ -734,6 +916,7 @@ export default function AIHelperPage({ role = 'student' }) {
                 disabled={loading || (!input.trim() && !selectedImage)}
                 onClick={sendMessage}
                 onPointerDown={e => e.preventDefault()}
+                onMouseDown={e => e.preventDefault()}
                 aria-label="Send message"
               >
                 <ArrowUp className="h-5 w-5" />
@@ -747,8 +930,26 @@ export default function AIHelperPage({ role = 'student' }) {
   )
 }
 
-function Message({ msg }) {
+function getActionRoute(type) {
+  if (!type) return null
+  if (type.includes('class')) return { path: '/timetable', label: 'Timetable' }
+  if (type.includes('exam_result')) return { path: '/results', label: 'Results' }
+  if (type.includes('exam')) return { path: '/exams', label: 'Exams' }
+  if (type.includes('assignment')) return { path: '/assignments', label: 'Assignments' }
+  if (type.includes('reminder')) return { path: '/reminders', label: 'Reminders' }
+  if (type.includes('exercise') || type.includes('diet') || type.includes('food')) return { path: '/health', label: 'Health' }
+  if (type.includes('preference') || type.includes('profile')) return { path: '/settings', label: 'Settings' }
+  return null
+}
+
+function Message({ msg, onConfirmPending, onDismissPending, onUndo, onNavigate }) {
   const isUser = msg.role === 'user'
+  const executed = msg.actionMeta?.executed || []
+  const pendingConfirm = msg.actionMeta?.pendingConfirm || []
+  const hasUndoable = executed.some(item => !item.undone && !item.duplicate && ['add_class', 'add_exam', 'add_assignment', 'add_reminder', 'log_diet'].includes(item.type))
+  const allUndone = executed.length > 0 && executed.every(item => item.undone)
+  const routeInfo = executed.length > 0 ? getActionRoute(executed[0].type) : null
+
   return isUser ? (
     <div className="ai-message flex w-full min-w-0 justify-end">
       <div className="ai-user-bubble flex flex-col items-end max-w-[86%] min-w-0 break-words rounded-2xl rounded-br-md px-3.5 py-2.5 text-sm leading-relaxed text-white md:max-w-[72%] md:px-4 md:py-3">
@@ -763,6 +964,72 @@ function Message({ msg }) {
       </div>
       <div className="ai-assistant-bubble min-w-0 max-w-[calc(100%-2.25rem)] break-words rounded-2xl rounded-bl-md px-3.5 py-3 text-sm leading-relaxed overflow-hidden md:max-w-[88%] md:px-5 md:py-4">
         {isWelcomeMessage(msg.content) ? <WelcomeContent content={msg.content} /> : <SafeMarkdown content={msg.content} />}
+
+        {executed.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs">
+            <div className="flex items-center gap-1.5 text-emerald-300 font-medium min-w-0">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {allUndone
+                  ? 'Undone'
+                  : executed.length === 1
+                  ? executed[0].message
+                  : `Synced ${executed.length} items to your account`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {hasUndoable && onUndo && (
+                <button
+                  type="button"
+                  onClick={onUndo}
+                  className="!min-h-0 !min-w-0 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/10 transition-colors"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Undo</span>
+                </button>
+              )}
+              {routeInfo && onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate(routeInfo.path)}
+                  className="!min-h-0 !min-w-0 inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/30 transition-colors"
+                >
+                  <span>{routeInfo.label}</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {pendingConfirm.length > 0 && (
+          <div className="mt-3 space-y-2">
+            {pendingConfirm.map((item, pIdx) => (
+              <div key={pIdx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs">
+                <div className="flex items-center gap-2 text-amber-200 font-medium min-w-0">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                  <span className="truncate">{item.message}</span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onDismissPending?.(pIdx)}
+                    className="!min-h-0 !min-w-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:bg-white/10 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onConfirmPending?.(pIdx)}
+                    className="!min-h-0 !min-w-0 rounded-lg bg-rose-500/80 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-500 transition-colors"
+                  >
+                    Confirm Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
