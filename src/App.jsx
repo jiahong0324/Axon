@@ -6,8 +6,17 @@ import { ToastProvider } from './components/Toast'
 import AuthEmailHandler from './components/AuthEmailHandler'
 import { LanguageProvider } from './components/LanguageProvider'
 import ErrorBoundary from './components/ErrorBoundary'
-import SplashLoading from './components/SplashLoading'
 import { trackPageView } from './lib/telemetry'
+
+function RouteProgressFallback() {
+  return (
+    <div className="min-h-screen w-full bg-[#0A0F1E]">
+      <div className="fixed top-0 left-0 right-0 z-50 h-0.5 overflow-hidden bg-white/5">
+        <div className="h-full w-1/3 animate-pulse rounded-full bg-gradient-to-r from-theme-500 via-purple-500 to-cyan-400" />
+      </div>
+    </div>
+  )
+}
 
 const LoginPage = lazy(() => import('./pages/LoginPage'))
 const RegisterPage = lazy(() => import('./pages/RegisterPage'))
@@ -75,7 +84,7 @@ export default function App() {
               <SplashController />
               <TelemetryWatcher />
               <AuthEmailHandler />
-              <Suspense fallback={<SplashLoading />}>
+              <Suspense fallback={<RouteProgressFallback />}>
               <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />

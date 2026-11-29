@@ -1,4 +1,4 @@
-import { ArrowRight, Calendar, CheckSquare, ChevronDown, Clock, CopyCheck, GraduationCap, GripVertical, LayoutGrid, MapPin, Plus, ShieldCheck, Sparkles, Square, Trash2, User } from 'lucide-react'
+import { ArrowRight, Calendar, Check, CheckSquare, ChevronDown, Clock, CopyCheck, GraduationCap, GripVertical, LayoutGrid, MapPin, MoreHorizontal, Plus, ShieldCheck, Sparkles, Square, Trash2, User } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder } from 'framer-motion'
 import ClassTypeBadge from '../components/ClassTypeBadge'
@@ -151,6 +151,7 @@ export default function TimetablePage() {
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('axon_timetable_view_mode') || 'cards')
   const [selectMode, setSelectMode] = useState(false)
   const [selectedClassIds, setSelectedClassIds] = useState([])
+  const [showMoreMenu, setShowMoreMenu] = useState(false)
 
   useEffect(() => {
     try { localStorage.setItem('axon_timetable_view_mode', viewMode) } catch {}
@@ -1573,58 +1574,96 @@ export default function TimetablePage() {
                     )}
                   </button>
                 </div>
-                {classes.length > 0 && (
-                  <>
-                    <div className="hidden md:flex items-center rounded-xl border border-white/10 bg-white/[0.03] p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('cards')}
-                        className={`!min-h-0 !min-w-0 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${viewMode === 'cards' ? 'bg-theme-500/20 text-theme-300' : 'text-slate-400 hover:text-white'}`}
-                        title="Card view"
-                      >
-                        <LayoutGrid className="h-3.5 w-3.5" />
-                        <span>Cards</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('timeline')}
-                        className={`!min-h-0 !min-w-0 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${viewMode === 'timeline' ? 'bg-theme-500/20 text-theme-300' : 'text-slate-400 hover:text-white'}`}
-                        title="Timeline view"
-                      >
-                        <Clock className="h-3.5 w-3.5" />
-                        <span>Timeline</span>
-                      </button>
-                    </div>
+                {(classes.length > 0 || !isLiveProfile) && (
+                  <div className="relative">
                     <button
                       type="button"
-                      onClick={() => { setSelectMode(prev => !prev); setSelectedClassIds([]) }}
-                      className={`!min-h-0 !min-w-0 h-9 px-2.5 rounded-xl border text-xs font-medium transition-colors flex items-center gap-1.5 shrink-0 ${selectMode ? 'border-theme-500 bg-theme-500/20 text-theme-300' : 'border-white/10 text-slate-300 hover:bg-white/5 hover:text-white'}`}
-                      title="Select multiple classes"
+                      onClick={() => setShowMoreMenu(prev => !prev)}
+                      className="!min-h-0 !min-w-0 h-9 w-9 sm:h-10 sm:w-10 rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/10 hover:text-white transition-colors flex items-center justify-center shrink-0"
+                      title="More options"
+                      aria-label="More options"
                     >
-                      <CheckSquare className="h-4 w-4" />
-                      <span className="hidden sm:inline">{selectMode ? 'Done' : 'Select'}</span>
+                      <MoreHorizontal className="h-4 w-4" />
                     </button>
-                  </>
-                )}
-                {classes.length > 0 && isLiveProfile && (
-                  <button 
-                    type="button"
-                    className="!min-h-0 !min-w-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 active:bg-red-500/20 h-9 w-9 sm:h-10 sm:w-auto sm:px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 shrink-0 ml-0.5 sm:ml-1" 
-                    onClick={clearTimetable} 
-                    title={t('timetable.clearAllTitle')}
-                  >
-                    <Trash2 className="h-5 w-5" /> <span className="text-sm font-medium hidden sm:block">{t('timetable.clear')}</span>
-                  </button>
-                )}
-                {!isLiveProfile && (
-                  <button 
-                    type="button"
-                    className="!min-h-0 !min-w-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 active:bg-red-500/20 h-9 w-9 sm:h-10 sm:w-auto sm:px-2.5 rounded-xl transition-colors flex items-center justify-center gap-1.5 shrink-0 ml-0.5 sm:ml-1" 
-                    onClick={() => deleteLinkedProfile(activeProfileId)} 
-                    title={t('timetable.deleteProfileTitle')}
-                  >
-                    <Trash2 className="h-5 w-5" /> <span className="text-sm font-medium hidden sm:block">{t('common.delete')}</span>
-                  </button>
+                    {showMoreMenu && (
+                      <>
+                        <div className="fixed inset-0 z-40" onClick={() => setShowMoreMenu(false)} />
+                        <div className="absolute right-0 top-full mt-2 w-52 rounded-2xl border border-white/10 bg-slate-900/95 backdrop-blur-xl p-1.5 shadow-xl shadow-black/50 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                          {classes.length > 0 && (
+                            <>
+                              <div className="hidden md:block px-2 py-1.5">
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">View</div>
+                                <div className="grid grid-cols-2 gap-1 rounded-xl bg-white/[0.04] p-0.5 border border-white/5">
+                                  <button
+                                    type="button"
+                                    onClick={() => { setViewMode('cards'); setShowMoreMenu(false) }}
+                                    className={`!min-h-0 !min-w-0 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition-colors ${viewMode === 'cards' ? 'bg-theme-500/25 text-theme-200' : 'text-slate-400 hover:text-white'}`}
+                                  >
+                                    <LayoutGrid className="h-3.5 w-3.5" />
+                                    <span>Cards</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => { setViewMode('timeline'); setShowMoreMenu(false) }}
+                                    className={`!min-h-0 !min-w-0 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition-colors ${viewMode === 'timeline' ? 'bg-theme-500/25 text-theme-200' : 'text-slate-400 hover:text-white'}`}
+                                  >
+                                    <Clock className="h-3.5 w-3.5" />
+                                    <span>Timeline</span>
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="hidden md:block h-px bg-white/5 my-1" />
+                              <button
+                                type="button"
+                                onClick={() => { setSelectMode(prev => !prev); setSelectedClassIds([]); setShowMoreMenu(false) }}
+                                className="flex items-center justify-between w-full px-2.5 py-2 text-xs font-medium rounded-xl text-slate-200 hover:bg-white/5 transition-colors"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <CheckSquare className="h-3.5 w-3.5 text-slate-400" />
+                                  <span>{selectMode ? 'Exit Select Mode' : 'Select Classes'}</span>
+                                </span>
+                                {selectMode && <Check className="h-3.5 w-3.5 text-theme-400" />}
+                              </button>
+                              {duplicateIds.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setShowMoreMenu(false); handleRemoveDuplicates() }}
+                                  className="flex items-center justify-between w-full px-2.5 py-2 text-xs font-medium rounded-xl text-amber-300 hover:bg-amber-500/10 transition-colors"
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <CopyCheck className="h-3.5 w-3.5 text-amber-400" />
+                                    <span>Remove Duplicates</span>
+                                  </span>
+                                  <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold">{duplicateIds.length}</span>
+                                </button>
+                              )}
+                              <div className="h-px bg-white/5 my-1" />
+                            </>
+                          )}
+                          {classes.length > 0 && isLiveProfile && (
+                            <button
+                              type="button"
+                              onClick={() => { setShowMoreMenu(false); clearTimetable() }}
+                              className="flex items-center gap-2 w-full px-2.5 py-2 text-xs font-medium rounded-xl text-rose-400 hover:bg-rose-500/10 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>{t('timetable.clearAllTitle') || t('timetable.clear')}</span>
+                            </button>
+                          )}
+                          {!isLiveProfile && (
+                            <button
+                              type="button"
+                              onClick={() => { setShowMoreMenu(false); deleteLinkedProfile(activeProfileId) }}
+                              className="flex items-center gap-2 w-full px-2.5 py-2 text-xs font-medium rounded-xl text-rose-400 hover:bg-rose-500/10 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>{t('timetable.deleteProfileTitle') || t('common.delete')}</span>
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -1898,45 +1937,36 @@ export default function TimetablePage() {
           <button disabled={isSubmitting} className="btn-primary w-full mt-2 disabled:opacity-50 disabled:cursor-not-allowed">{isSubmitting ? t('common.saving') : t('timetable.saveClass')}</button>
         </form>
       </Modal>
-      {(duplicateIds.length > 0 || selectMode) && !loading && classes.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-3.5 py-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {duplicateIds.length > 0 && (
-              <button
-                type="button"
-                onClick={handleRemoveDuplicates}
-                className="!min-h-0 !min-w-0 inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/15 px-3 py-1.5 font-semibold text-amber-200 hover:bg-amber-500/25 transition-colors"
-              >
-                <CopyCheck className="h-3.5 w-3.5 text-amber-400" />
-                <span>Remove {duplicateIds.length} Duplicate{duplicateIds.length > 1 ? 's' : ''}</span>
-              </button>
-            )}
-            {selectMode && (
-              <span className="text-slate-300 font-medium">
-                {selectedClassIds.length} selected
-              </span>
-            )}
+      {selectMode && !loading && classes.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-theme-500/30 bg-theme-500/10 px-3.5 py-2">
+          <span className="text-xs font-medium text-slate-200">
+            {selectedClassIds.length} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedClassIds(selectedClassIds.length === classes.length ? [] : classes.map(c => c.id))}
+              className="!min-h-0 !min-w-0 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-white/10"
+            >
+              {selectedClassIds.length === classes.length ? 'Deselect All' : 'Select All'}
+            </button>
+            <button
+              type="button"
+              disabled={selectedClassIds.length === 0}
+              onClick={handleDeleteSelected}
+              className="!min-h-0 !min-w-0 inline-flex items-center gap-1.5 rounded-xl bg-rose-500/85 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-40 transition-colors"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Delete ({selectedClassIds.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setSelectMode(false); setSelectedClassIds([]) }}
+              className="!min-h-0 !min-w-0 rounded-xl border border-white/10 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-white/10"
+            >
+              Done
+            </button>
           </div>
-          {selectMode && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedClassIds(selectedClassIds.length === classes.length ? [] : classes.map(c => c.id))}
-                className="!min-h-0 !min-w-0 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/10"
-              >
-                {selectedClassIds.length === classes.length ? 'Deselect All' : 'Select All'}
-              </button>
-              <button
-                type="button"
-                disabled={selectedClassIds.length === 0}
-                onClick={handleDeleteSelected}
-                className="!min-h-0 !min-w-0 inline-flex items-center gap-1.5 rounded-xl bg-rose-500/80 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-40 transition-colors"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete ({selectedClassIds.length})</span>
-              </button>
-            </div>
-          )}
         </div>
       )}
 
