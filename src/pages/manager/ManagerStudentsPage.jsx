@@ -66,12 +66,12 @@ export default function ManagerStudentsPage() {
             {filtered.map(student => (
               <tr key={student.id}>
                 <td className="px-3 py-4">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 dd-privacy-mask">
                     <Avatar student={student} />
                     <div><p className="font-semibold">{student.full_name || 'Unnamed student'}</p><p className="text-xs text-slate-500">{student.student_id || 'No student ID'}</p></div>
                   </div>
                 </td>
-                <td className="px-3 py-4 text-slate-300">{student.email}</td>
+                <td className="px-3 py-4 text-slate-300 dd-privacy-mask">{student.email}</td>
                 <td className="px-3 py-4 text-slate-300">{student.course || 'Not set'}</td>
                 <td className="px-3 py-4">{pendingByStudent[student.id] || 0} pending</td>
                 <td className="px-3 py-4"><StatusBadge active={student.is_active !== false} /></td>
@@ -93,7 +93,7 @@ export default function ManagerStudentsPage() {
           <article key={student.id} className="card">
             <div className="mb-3 flex items-center gap-3">
               <Avatar student={student} />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 dd-privacy-mask">
                 <p className="truncate font-semibold">{student.full_name || 'Unnamed student'}</p>
                 <p className="truncate text-xs text-slate-500">{student.email}</p>
               </div>

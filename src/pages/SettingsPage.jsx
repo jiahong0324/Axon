@@ -1031,7 +1031,7 @@ export default function SettingsPage() {
         <Section id="profile" title={t('settings.profile')}>
           <div className="mb-4 flex items-center gap-4">
             <div className="grid h-16 w-16 place-items-center rounded-full text-xl font-bold text-white" style={{ background: accentHex(profile.avatar_color) }}>{initials(profile.full_name || user?.email)}</div>
-            <div><p className="font-semibold">{user?.email}</p><p className="muted">Student profile</p></div>
+            <div><p className="font-semibold dd-privacy-mask">{user?.email}</p><p className="muted">Student profile</p></div>
           </div>
           <Field label="Display name"><input className="input" value={profile.full_name} onChange={e => setProfile({ ...profile, full_name: e.target.value })} /></Field>
           <Field label="University"><input className="input" value={profile.university} onChange={e => setProfile({ ...profile, university: e.target.value })} /></Field>

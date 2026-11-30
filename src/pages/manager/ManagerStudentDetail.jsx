@@ -239,7 +239,7 @@ export default function ManagerStudentDetail() {
         <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
           <div className="flex min-w-0 items-center gap-4">
             <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full text-xl font-bold text-white shadow-md" style={{ background: student.avatar_color || '#F59E0B' }}>{initials(student.full_name || student.email)}</div>
-            <div className="min-w-0">
+            <div className="min-w-0 dd-privacy-mask">
               <h1 className="truncate text-2xl font-bold">{student.full_name || 'Unnamed student'}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400">
                 <span className="text-slate-300 font-medium">{student.email}</span>

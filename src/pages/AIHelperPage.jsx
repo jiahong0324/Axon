@@ -787,7 +787,7 @@ export default function AIHelperPage({ role = 'student' }) {
           </div>
         </header>
 
-        <div className="ai-message-list scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3.5 md:px-5 md:py-5">
+        <div className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3.5 md:px-5 md:py-5">
           <div className="flex-1" />
           {loading && <TypingIndicator />}
           {[...messages].reverse().map((msg, i) => {

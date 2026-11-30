@@ -322,7 +322,7 @@ export default function ManagerAIChatsPage() {
                     >
                       {isUser ? initials(student.full_name || student.email || 'S') : <Bot className="h-5 w-5" />}
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 dd-privacy-mask">
                       <div className="flex items-center gap-2 flex-wrap">
                         <Link
                           to={`/manager/students/${item.user_id}`}
@@ -369,7 +369,7 @@ export default function ManagerAIChatsPage() {
                       <img
                         src={item.image}
                         alt="Student query attachment"
-                        className="max-h-56 w-auto rounded-lg object-contain"
+                        className="dd-privacy-hidden max-h-56 w-auto rounded-lg object-contain"
                       />
                       <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
                         Click to view full image
@@ -380,12 +380,12 @@ export default function ManagerAIChatsPage() {
 
                 {/* Content body */}
                 {isUser ? (
-                  <div className="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap rounded-xl bg-white/[0.02] p-3 border border-white/5">
+                  <div className="dd-privacy-mask text-sm text-slate-200 leading-relaxed whitespace-pre-wrap rounded-xl bg-white/[0.02] p-3 border border-white/5">
                     {item.content}
                   </div>
                 ) : (
                   <div
-                    className="ai-formatted-content text-sm text-slate-300 leading-relaxed rounded-xl bg-white/[0.01] p-3 border border-white/5 overflow-x-auto"
+                    className="dd-privacy-mask ai-formatted-content text-sm text-slate-300 leading-relaxed rounded-xl bg-white/[0.01] p-3 border border-white/5 overflow-x-auto"
                     dangerouslySetInnerHTML={{ __html: markdownToHtml(item.content) }}
                   />
                 )}

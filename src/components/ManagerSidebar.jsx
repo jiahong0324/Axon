@@ -58,7 +58,7 @@ export default function ManagerSidebar({ user, profile }) {
           <div className="rounded-2xl border border-slate-200 dark:border-white/10 p-3">
           <div className="mb-3 flex items-center gap-3">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-500 font-semibold text-white">{initials(name)}</div>
-            <div className="min-w-0">
+            <div className="min-w-0 dd-privacy-mask">
               <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{name}</p>
               <p className="truncate text-xs text-slate-500 dark:text-slate-400">{profile?.email || user?.email}</p>
             </div>
