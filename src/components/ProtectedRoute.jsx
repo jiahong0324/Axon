@@ -7,6 +7,7 @@ import Sidebar from './Sidebar'
 import { syncPreferences } from '../lib/preferences'
 import { compactSessionIfNeeded, isBadRequestError, isMetadataBloated } from '../lib/sessionRepair'
 import SplashLoading from './SplashLoading'
+import LoadingSpinner from './LoadingSpinner'
 import { prefetchRoleRoutes } from '../lib/routePrefetch'
 
 const ManagerSidebar = lazy(() => import('./ManagerSidebar'))
@@ -227,7 +228,7 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
           <p className="mt-1 opacity-90">{profile._profileDbError}</p>
         </div>
       )}
-      <Suspense fallback={null}>
+      <Suspense fallback={<div className="flex flex-1 min-h-[60vh] items-center justify-center"><LoadingSpinner size="lg" /></div>}>
         {children ?? <Outlet />}
       </Suspense>
     </div>

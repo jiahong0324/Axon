@@ -1,6 +1,7 @@
 import React from 'react'
 import { AlertTriangle, RotateCcw, Trash2, HardDrive } from 'lucide-react'
 import { purgeStorageBloat } from '../lib/safeStorage'
+import { attemptChunkRecovery, isChunkLoadError } from '../lib/chunkRecovery'
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -14,6 +15,10 @@ export default class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('Axon ErrorBoundary caught error:', error, errorInfo)
+    if (isChunkLoadError(error)) {
+      attemptChunkRecovery()
+      return
+    }
     // If it's a quota error, immediately purge storage bloat to help recovery
     const isQuota =
       error?.name === 'QuotaExceededError' ||

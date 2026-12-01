@@ -3,6 +3,14 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
 import { initDatadogDeferred } from './lib/datadog'
+import { attemptChunkRecovery } from './lib/chunkRecovery'
+
+// Automatically recover when a new deployment invalidates old hashed JS/CSS chunks
+window.addEventListener('vite:preloadError', event => {
+  if (attemptChunkRecovery()) {
+    event.preventDefault()
+  }
+})
 
 initDatadogDeferred()
 

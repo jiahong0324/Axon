@@ -1,51 +1,52 @@
-import { Suspense, lazy, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ThemeProvider } from './components/ThemeProvider'
 import { ToastProvider } from './components/Toast'
 import AuthEmailHandler from './components/AuthEmailHandler'
 import { LanguageProvider } from './components/LanguageProvider'
 import ErrorBoundary from './components/ErrorBoundary'
+import LoadingSpinner from './components/LoadingSpinner'
+import ProtectedRoute from './components/ProtectedRoute'
 import { trackPageView } from './lib/telemetry'
 import { routeLoaders } from './lib/routePrefetch'
+import { lazyWithRetry } from './lib/chunkRecovery'
 
-const ProtectedRoute = lazy(() => import('./components/ProtectedRoute'))
+import LoginPage from './pages/LoginPage'
+import RegisterPage from './pages/RegisterPage'
+import HomePage from './pages/HomePage'
+import TimetablePage from './pages/TimetablePage'
+import ExercisePage from './pages/ExercisePage'
+import AssignmentPage from './pages/AssignmentPage'
+import ExamPage from './pages/ExamPage'
+import ExamResultsPage from './pages/ExamResultsPage'
+import AIHelperPage from './pages/AIHelperPage'
+import RemindersPage from './pages/RemindersPage'
+import SettingsPage from './pages/SettingsPage'
+import TermsPage from './pages/TermsPage'
+import PrivacyPage from './pages/PrivacyPage'
+import OnboardingPage from './pages/OnboardingPage'
+import UpdatePasswordPage from './pages/UpdatePasswordPage'
+import AuthPage from './pages/AuthPage'
 
-const LoginPage = lazy(routeLoaders['/login'])
-const RegisterPage = lazy(routeLoaders['/register'])
-const HomePage = lazy(routeLoaders['/home'])
-const TimetablePage = lazy(routeLoaders['/timetable'])
-const ExercisePage = lazy(routeLoaders['/health'])
-const AssignmentPage = lazy(routeLoaders['/assignments'])
-const ExamPage = lazy(routeLoaders['/exams'])
-const ExamResultsPage = lazy(routeLoaders['/results'])
-const AIHelperPage = lazy(routeLoaders['/ai-helper'])
-const RemindersPage = lazy(routeLoaders['/reminders'])
-const SettingsPage = lazy(routeLoaders['/settings'])
-const TermsPage = lazy(routeLoaders['/terms'])
-const PrivacyPage = lazy(routeLoaders['/privacy'])
-const OnboardingPage = lazy(routeLoaders['/onboarding'])
-const UpdatePasswordPage = lazy(routeLoaders['/update-password'])
-const AuthPage = lazy(routeLoaders['/forgot-password'])
+const ManagerDashboard = lazyWithRetry(routeLoaders['/manager'])
+const ManagerStudentsPage = lazyWithRetry(routeLoaders['/manager/students'])
+const ManagerStudentDetail = lazyWithRetry(routeLoaders['/manager/students/:studentId'])
+const ManagerAnnouncementsPage = lazyWithRetry(routeLoaders['/manager/announcements'])
+const ManagerReportsPage = lazyWithRetry(routeLoaders['/manager/reports'])
+const ManagerActivityPage = lazyWithRetry(routeLoaders['/manager/activity'])
+const ManagerSettingsPage = lazyWithRetry(routeLoaders['/manager/settings'])
+const ManagerFeedbackPage = lazyWithRetry(routeLoaders['/manager/feedback'])
+const ManagerBlogPage = lazyWithRetry(routeLoaders['/manager/blog'])
+const ManagerAIChatsPage = lazyWithRetry(routeLoaders['/manager/ai-chats'])
+const ManagerMonitoringPage = lazyWithRetry(routeLoaders['/manager/monitoring'])
 
-const ManagerDashboard = lazy(routeLoaders['/manager'])
-const ManagerStudentsPage = lazy(routeLoaders['/manager/students'])
-const ManagerStudentDetail = lazy(routeLoaders['/manager/students/:studentId'])
-const ManagerAnnouncementsPage = lazy(routeLoaders['/manager/announcements'])
-const ManagerReportsPage = lazy(routeLoaders['/manager/reports'])
-const ManagerActivityPage = lazy(routeLoaders['/manager/activity'])
-const ManagerSettingsPage = lazy(routeLoaders['/manager/settings'])
-const ManagerFeedbackPage = lazy(routeLoaders['/manager/feedback'])
-const ManagerBlogPage = lazy(routeLoaders['/manager/blog'])
-const ManagerAIChatsPage = lazy(routeLoaders['/manager/ai-chats'])
-const ManagerMonitoringPage = lazy(routeLoaders['/manager/monitoring'])
-
-const LandingLayout = lazy(routeLoaders['/'])
-const LandingHome = lazy(routeLoaders['/landing-home'])
-const LandingBlog = lazy(routeLoaders['/blog'])
-const LandingArticle = lazy(routeLoaders['/blog/:slug'])
-const LandingFAQ = lazy(routeLoaders['/faq'])
-const LandingContact = lazy(routeLoaders['/contact'])
-const LandingHelo = lazy(routeLoaders['/helo'])
+const LandingLayout = lazyWithRetry(routeLoaders['/'])
+const LandingHome = lazyWithRetry(routeLoaders['/landing-home'])
+const LandingBlog = lazyWithRetry(routeLoaders['/blog'])
+const LandingArticle = lazyWithRetry(routeLoaders['/blog/:slug'])
+const LandingFAQ = lazyWithRetry(routeLoaders['/faq'])
+const LandingContact = lazyWithRetry(routeLoaders['/contact'])
+const LandingHelo = lazyWithRetry(routeLoaders['/helo'])
 
 function SplashController() {
   const location = useLocation()
@@ -76,7 +77,7 @@ export default function App() {
               <SplashController />
               <TelemetryWatcher />
               <AuthEmailHandler />
-              <Suspense fallback={null}>
+              <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><LoadingSpinner size="lg" /></div>}>
                 <Routes>
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/register" element={<RegisterPage />} />
