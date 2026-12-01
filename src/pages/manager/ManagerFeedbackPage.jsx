@@ -174,21 +174,31 @@ export default function ManagerFeedbackPage() {
   }
 
   function handleOpenOriginal(url) {
-    if (url.startsWith('data:')) {
-      const win = window.open('')
-      if (win) {
-        win.document.write(`
-          <!DOCTYPE html>
-          <html>
-            <head><title>Axon Feedback Screenshot</title></head>
-            <body style="margin:0; background:#0b0f19; display:flex; align-items:center; justify-content:center; min-height:100vh;">
-              <img src="${url}" style="max-width:95vw; max-height:95vh; object-fit:contain; box-shadow:0 20px 25px -5px rgba(0,0,0,0.5); border-radius:8px;" />
-            </body>
-          </html>
-        `)
+    if (typeof url !== 'string') return
+    const trimmed = url.trim()
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+      const win = window.open('', '_blank', 'noopener,noreferrer')
+      if (win && win.document) {
+        const doc = win.document
+        doc.title = 'Axon Feedback Screenshot'
+        doc.body.style.margin = '0'
+        doc.body.style.background = '#0b0f19'
+        doc.body.style.display = 'flex'
+        doc.body.style.alignItems = 'center'
+        doc.body.style.justifyContent = 'center'
+        doc.body.style.minHeight = '100vh'
+        const img = doc.createElement('img')
+        img.src = trimmed
+        img.alt = 'Axon Feedback Screenshot'
+        img.style.maxWidth = '95vw'
+        img.style.maxHeight = '95vh'
+        img.style.objectFit = 'contain'
+        img.style.boxShadow = '0 20px 25px -5px rgba(0,0,0,0.5)'
+        img.style.borderRadius = '8px'
+        doc.body.appendChild(img)
       }
-    } else {
-      window.open(url, '_blank', 'noopener,noreferrer')
+    } else if (/^https?:\/\//i.test(trimmed)) {
+      window.open(trimmed, '_blank', 'noopener,noreferrer')
     }
   }
 

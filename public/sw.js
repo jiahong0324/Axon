@@ -1,4 +1,4 @@
-const CACHE_NAME = 'axon-v30-restore-heads-up'
+const CACHE_NAME = 'axon-v31-security-hardening'
 const STATIC_ASSETS = ['/', '/manifest.json']
 
 self.addEventListener('install', event => {
@@ -18,6 +18,7 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin) return
+  if (url.pathname.startsWith('/api/')) return
 
   const isHtml = event.request.mode === 'navigate' || event.request.headers.get('accept')?.includes('text/html')
 

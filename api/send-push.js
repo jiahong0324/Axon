@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import crypto from 'node:crypto'
 import webpush from 'web-push'
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
@@ -278,9 +279,15 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const authHeader = req.headers.authorization
+  const authHeader = req.headers.authorization || ''
   const cronSecret = process.env.CRON_SECRET
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret) {
+    return res.status(500).json({ error: 'CRON_SECRET is not configured on server' })
+  }
+  const expectedHeader = `Bearer ${cronSecret}`
+  const providedBuf = Buffer.from(authHeader)
+  const expectedBuf = Buffer.from(expectedHeader)
+  if (providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
     return res.status(401).json({ error: 'Unauthorized trigger' })
   }
 

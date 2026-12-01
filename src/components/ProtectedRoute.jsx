@@ -108,6 +108,17 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
             }
           }
 
+          if (data?.is_active === false) {
+            clearAuthCache()
+            await supabase.auth.signOut().catch(() => {})
+            if (active) {
+              setSession(null)
+              setProfile(null)
+              setLoading(false)
+            }
+            return
+          }
+
           if (data && data.id) {
             try {
               localStorage.setItem(profileCacheKey, JSON.stringify(data))

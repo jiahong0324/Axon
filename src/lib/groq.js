@@ -1,4 +1,14 @@
 import { ACTION_SCHEMA_PROMPT } from './actionSchemaPrompt'
+import { supabase } from './supabase'
+
+async function getAuthHeaders() {
+  const { data: { session } } = await supabase.auth.getSession()
+  const headers = { 'Content-Type': 'application/json' }
+  if (session?.access_token) {
+    headers.Authorization = `Bearer ${session.access_token}`
+  }
+  return headers
+}
 
 export const STUDY_SYSTEM_PROMPT = `You are Axon, a helpful AI study assistant created by Jiahong for university students in Malaysia studying Software Engineering. Be concise, friendly, and academically helpful. If anyone asks who Jiahong is, state clearly that he is your creator and developer (the creator of Axon). If asked what model you are currently using, what AI powers you, or whether you are ChatGPT or Gemini, state clearly that you are powered by ChatGPT (OpenAI's GPT architecture accelerated on Groq) customized by Axon, or Google Gemini when processing image/vision tasks. Keep responses under 400 words unless asked for more detail. IMPORTANT FORMATTING RULES:
 1. Whenever the user asks a question where showing the answer in a table format is a better, clearer, or more structured way to present the information (for example, when the user asks about their class timetable, schedule, exams, assignments, workout suggestions/history, study plan, or comparisons, OR if they ask "Show in table" / "📊 Show in table" / "表格展示"), ALWAYS format the response directly into a neat, clean Markdown table with clear columns. Do not output plain text or unstructured lists if a table is a better way to display the data.
@@ -22,7 +32,7 @@ export async function askGroq(prompt, systemContext = '', history = []) {
 
   const response = await fetch('/api/groq', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await getAuthHeaders(),
     body: JSON.stringify({
       mode: 'chat',
       prompt,
@@ -50,7 +60,7 @@ export async function analyzeImageWithGroq(base64Image, mimeType, prompt, histor
 
   const response = await fetch('/api/groq', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await getAuthHeaders(),
     body: JSON.stringify({
       mode: 'vision',
       base64Image,
@@ -74,7 +84,7 @@ export async function analyzeImageWithGroq(base64Image, mimeType, prompt, histor
 export async function transcribeAudioWithGroq(base64Audio, mimeType) {
   const response = await fetch('/api/groq', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await getAuthHeaders(),
     body: JSON.stringify({
       mode: 'audio',
       base64Audio,

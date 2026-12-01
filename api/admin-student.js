@@ -44,8 +44,75 @@ export default async function handler(req, res) {
 
     // Handle Admin Action POST requests
     if (req.method === 'POST' && action) {
+      if (action === 'cleanup_activity') {
+        try {
+          const snapshotTypes = ['axon_linked_timetables', 'axon_exam_results_semesters']
+          const { data: snapshotRows } = await adminSupabase
+            .from('activity_log')
+            .select('id, user_id, entity_type, created_at')
+            .in('entity_type', snapshotTypes)
+            .order('created_at', { ascending: false })
+
+          const seenSnapshot = new Set()
+          const duplicateSnapshotIds = []
+          for (const row of snapshotRows || []) {
+            const key = `${row.user_id}:${row.entity_type}`
+            if (seenSnapshot.has(key)) {
+              duplicateSnapshotIds.push(row.id)
+            } else {
+              seenSnapshot.add(key)
+            }
+          }
+          if (duplicateSnapshotIds.length > 0) {
+            await adminSupabase
+              .from('activity_log')
+              .delete()
+              .in('id', duplicateSnapshotIds)
+          }
+
+          await adminSupabase
+            .from('activity_log')
+            .delete()
+            .like('action', 'SYNC_%')
+            .not('entity_type', 'in', '(axon_linked_timetables,axon_exam_results_semesters)')
+
+          await adminSupabase
+            .from('activity_log')
+            .delete()
+            .like('entity_name', '[{%')
+            .not('entity_type', 'in', '(axon_linked_timetables,axon_exam_results_semesters)')
+
+          await adminSupabase
+            .from('activity_log')
+            .delete()
+            .or('action.eq.PAGE_VIEW,entity_type.eq.page')
+        } catch (e) {
+          console.warn('cleanup_activity error:', e)
+        }
+
+        return res.status(200).json({
+          success: true,
+          message: 'Purged redundant sync noise while preserving latest backup snapshots'
+        })
+      }
+
       if (!targetStudentId) {
         return res.status(400).json({ error: 'studentId is required for this action' })
+      }
+
+      // Guardrail: prevent destructive/credential changes against self or other managers
+      if (['change_password', 'change_email', 'deactivate', 'delete_account'].includes(action)) {
+        if (targetStudentId === caller.id) {
+          return res.status(400).json({ error: 'Cannot perform this action on your own manager account' })
+        }
+        const { data: targetProfile } = await adminSupabase
+          .from('profiles')
+          .select('role')
+          .eq('id', targetStudentId)
+          .maybeSingle()
+        if (targetProfile?.role === 'manager') {
+          return res.status(403).json({ error: 'Cannot modify another manager account via student actions' })
+        }
       }
 
       if (action === 'change_password') {
@@ -77,12 +144,16 @@ export default async function handler(req, res) {
       }
 
       if (action === 'deactivate') {
+        const { error: banErr } = await adminSupabase.auth.admin.updateUserById(targetStudentId, { ban_duration: '876600h' })
+        if (banErr) return res.status(400).json({ error: banErr.message })
         const { error } = await adminSupabase.from('profiles').update({ is_active: false }).eq('id', targetStudentId)
         if (error) return res.status(400).json({ error: error.message })
         return res.status(200).json({ success: true, message: 'Account deactivated' })
       }
 
       if (action === 'reactivate') {
+        const { error: unbanErr } = await adminSupabase.auth.admin.updateUserById(targetStudentId, { ban_duration: 'none' })
+        if (unbanErr) return res.status(400).json({ error: unbanErr.message })
         const { error } = await adminSupabase.from('profiles').update({ is_active: true }).eq('id', targetStudentId)
         if (error) return res.status(400).json({ error: error.message })
         return res.status(200).json({ success: true, message: 'Account reactivated' })
@@ -372,57 +443,9 @@ export default async function handler(req, res) {
       })
     }
 
-    // MODE: Clean up duplicate/noisy internal sync logs while keeping latest cloud backup per student
+    // MODE: Clean up duplicate/noisy internal sync logs (POST only)
     if (mode === 'cleanup_activity') {
-      try {
-        const snapshotTypes = ['axon_linked_timetables', 'axon_exam_results_semesters']
-        const { data: snapshotRows } = await adminSupabase
-          .from('activity_log')
-          .select('id, user_id, entity_type, created_at')
-          .in('entity_type', snapshotTypes)
-          .order('created_at', { ascending: false })
-
-        const seenSnapshot = new Set()
-        const duplicateSnapshotIds = []
-        for (const row of snapshotRows || []) {
-          const key = `${row.user_id}:${row.entity_type}`
-          if (seenSnapshot.has(key)) {
-            duplicateSnapshotIds.push(row.id)
-          } else {
-            seenSnapshot.add(key)
-          }
-        }
-        if (duplicateSnapshotIds.length > 0) {
-          await adminSupabase
-            .from('activity_log')
-            .delete()
-            .in('id', duplicateSnapshotIds)
-        }
-
-        await adminSupabase
-          .from('activity_log')
-          .delete()
-          .like('action', 'SYNC_%')
-          .not('entity_type', 'in', '(axon_linked_timetables,axon_exam_results_semesters)')
-
-        await adminSupabase
-          .from('activity_log')
-          .delete()
-          .like('entity_name', '[{%')
-          .not('entity_type', 'in', '(axon_linked_timetables,axon_exam_results_semesters)')
-
-        await adminSupabase
-          .from('activity_log')
-          .delete()
-          .or('action.eq.PAGE_VIEW,entity_type.eq.page')
-      } catch (e) {
-        console.warn('cleanup_activity error:', e)
-      }
-
-      return res.status(200).json({
-        success: true,
-        message: 'Purged redundant sync noise while preserving latest backup snapshots'
-      })
+      return res.status(405).json({ error: 'Use POST with action="cleanup_activity"' })
     }
 
     if (!studentId) {

@@ -39,18 +39,27 @@ create policy "Managers can read all system telemetry" on public.system_telemetr
   for select
   using (public.is_manager());
 
--- 3. Optional automated cleanup function for records older than 60 days
+-- 3. Optional automated cleanup function for records older than 60 days (manager/service_role only)
 create or replace function public.cleanup_old_telemetry(days_to_keep int default 60)
 returns int
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
   deleted_count int;
+  jwt_role text := coalesce(current_setting('request.jwt.claim.role', true), '');
 begin
+  if jwt_role <> 'service_role' and auth.uid() is not null and not public.is_manager() then
+    raise exception 'Forbidden: manager privilege required';
+  end if;
+
   delete from public.system_telemetry
-  where created_at < now() - (days_to_keep || ' days')::interval;
+  where created_at < now() - (greatest(days_to_keep, 1) || ' days')::interval;
   get diagnostics deleted_count = row_count;
   return deleted_count;
 end;
 $$;
+
+revoke execute on function public.cleanup_old_telemetry(int) from public, anon;
+grant execute on function public.cleanup_old_telemetry(int) to authenticated, service_role;

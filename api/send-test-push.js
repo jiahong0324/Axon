@@ -4,7 +4,9 @@ import webpush from 'web-push'
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
 
-const supabase = createClient(supabaseUrl, supabaseKey)
+const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: { autoRefreshToken: false, persistSession: false }
+})
 
 // Configure VAPID keys
 const vapidPublicKey = process.env.VITE_VAPID_PUBLIC_KEY || process.env.VAPID_PUBLIC_KEY
@@ -23,10 +25,18 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const { userId } = req.body || {}
-  if (!userId) {
-    return res.status(400).json({ error: 'Missing userId' })
+  const authHeader = req.headers.authorization || ''
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
+  if (!token) {
+    return res.status(401).json({ error: 'Missing authorization token' })
   }
+
+  const { data: { user: caller }, error: authErr } = await supabase.auth.getUser(token)
+  if (authErr || !caller) {
+    return res.status(401).json({ error: 'Unauthorized caller session' })
+  }
+
+  const userId = caller.id
 
   if (!vapidPublicKey || !vapidPrivateKey) {
     return res.status(500).json({ error: 'VAPID keys not configured on server' })

@@ -337,7 +337,7 @@ Deno.serve(async req => {
           <img src="https://axon-com.vercel.app/icons/logo.png" alt="Axon" class="logo">
           <div class="gmail-blend-screen">
             <div class="gmail-blend-difference">
-              <h1 data-ogsc="color: #ffffff;"><span style="color: #ffffff !important;">Welcome to Axon, ${studentProfile.full_name || 'Student'}!</span></h1>
+              <h1 data-ogsc="color: #ffffff;"><span style="color: #ffffff !important;">Welcome to Axon, ${escapeHtml(studentProfile.full_name || 'Student')}!</span></h1>
               <p data-ogsc="color: #94a3b8;">We are absolutely thrilled to have you here. Your academic life is about to get a lot more organized and productive.</p>
               <p data-ogsc="color: #94a3b8;">Dive right in and start exploring!</p>
               <a href="https://axon-com.vercel.app/login" class="btn"><span data-ogsc="color: #ffffff;" style="color: #ffffff !important;">Go to Dashboard</span></a>
@@ -434,7 +434,7 @@ Deno.serve(async req => {
           <div class="gmail-blend-screen">
             <div class="gmail-blend-difference">
               <h1 data-ogsc="color: #ffffff;"><span style="color: #ffffff !important;">New Login Alert</span></h1>
-              <p data-ogsc="color: #94a3b8;">Hi ${studentProfile.full_name || 'Student'},</p>
+              <p data-ogsc="color: #94a3b8;">Hi ${escapeHtml(studentProfile.full_name || 'Student')},</p>
               <p data-ogsc="color: #94a3b8;">We detected a new login to your Axon account. If this was you, no further action is needed.</p>
               <p data-ogsc="color: #94a3b8;">If you did not authorize this login, please reset your password immediately or contact your administrator.</p>
             </div>
@@ -982,14 +982,14 @@ function buildAcademicDigestHtml(params: AcademicDigestParams): string {
           dayTileHtml += `
             <div style="margin-bottom: 12px; padding: 12px; border-left: 4px solid ${badgeColor}; background: #1e293b; border-radius: 8px; border-top: 1px solid #334155; border-right: 1px solid #334155; border-bottom: 1px solid #334155;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                <span style="font-size: 14px; font-weight: bold; color: #ffffff;">${c.subject}</span>
-                <span style="font-size: 10px; background: rgba(59, 130, 246, 0.1); color: ${badgeColor}; padding: 2px 8px; border-radius: 9999px; border: 1px solid rgba(59, 130, 246, 0.2); font-weight: bold;">${badgeText}</span>
+                <span style="font-size: 14px; font-weight: bold; color: #ffffff;">${escapeHtml(String(c.subject || ''))}</span>
+                <span style="font-size: 10px; background: rgba(59, 130, 246, 0.1); color: ${badgeColor}; padding: 2px 8px; border-radius: 9999px; border: 1px solid rgba(59, 130, 246, 0.2); font-weight: bold;">${escapeHtml(String(badgeText))}</span>
               </div>
               <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">
-                ⏱️ ${formatTime(c.start_time)} - ${formatTime(c.end_time)}
+                ⏱️ ${escapeHtml(formatTime(c.start_time))} - ${escapeHtml(formatTime(c.end_time))}
               </div>
-              ${c.classroom ? `<div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">📍 Room: ${c.classroom}</div>` : ''}
-              ${c.lecturer ? `<div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">👤 Instructor: ${c.lecturer}</div>` : ''}
+              ${c.classroom ? `<div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">📍 Room: ${escapeHtml(String(c.classroom))}</div>` : ''}
+              ${c.lecturer ? `<div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">👤 Instructor: ${escapeHtml(String(c.lecturer))}</div>` : ''}
             </div>
           `
         })
@@ -1039,12 +1039,12 @@ function buildAcademicDigestHtml(params: AcademicDigestParams): string {
         itemsHtml += `
           <div style="padding: 12px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; margin-bottom: 10px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span style="font-weight: bold; color: #ffffff; font-size: 14px;">${a.title}</span>
-              <span style="font-size: 10px; background: rgba(239, 68, 68, 0.1); color: ${priorityColor}; padding: 2px 8px; border-radius: 9999px; border: 1px solid ${priorityColor}33; font-weight: bold;">${a.priority} Priority</span>
+              <span style="font-weight: bold; color: #ffffff; font-size: 14px;">${escapeHtml(String(a.title || ''))}</span>
+              <span style="font-size: 10px; background: rgba(239, 68, 68, 0.1); color: ${priorityColor}; padding: 2px 8px; border-radius: 9999px; border: 1px solid ${priorityColor}33; font-weight: bold;">${escapeHtml(String(a.priority || ''))} Priority</span>
             </div>
-            <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">Subject: ${a.subject}</div>
-            <div style="font-size: 12px; color: #ef4444; font-weight: bold; margin-top: 4px;">📅 Due Date: ${formatDate(a.deadline)}</div>
-            ${a.notes ? `<div style="font-size: 12px; color: #64748b; margin-top: 6px; font-style: italic; border-top: 1px dashed #334155; padding-top: 6px;">Note: ${a.notes}</div>` : ''}
+            <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">Subject: ${escapeHtml(String(a.subject || ''))}</div>
+            <div style="font-size: 12px; color: #ef4444; font-weight: bold; margin-top: 4px;">📅 Due Date: ${escapeHtml(formatDate(a.deadline))}</div>
+            ${a.notes ? `<div style="font-size: 12px; color: #64748b; margin-top: 6px; font-style: italic; border-top: 1px dashed #334155; padding-top: 6px;">Note: ${escapeHtml(String(a.notes))}</div>` : ''}
           </div>
         `
       })
@@ -1078,13 +1078,13 @@ function buildAcademicDigestHtml(params: AcademicDigestParams): string {
         itemsHtml += `
           <div style="padding: 12px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; margin-bottom: 10px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span style="font-weight: bold; color: #ffffff; font-size: 14px;">${e.subject}</span>
-              <span style="font-size: 10px; background: rgba(139, 92, 246, 0.1); color: #8b5cf6; padding: 2px 8px; border-radius: 9999px; border: 1px solid rgba(139, 92, 246, 0.2); font-weight: bold;">${e.exam_type}</span>
+              <span style="font-weight: bold; color: #ffffff; font-size: 14px;">${escapeHtml(String(e.subject || ''))}</span>
+              <span style="font-size: 10px; background: rgba(139, 92, 246, 0.1); color: #8b5cf6; padding: 2px 8px; border-radius: 9999px; border: 1px solid rgba(139, 92, 246, 0.2); font-weight: bold;">${escapeHtml(String(e.exam_type || ''))}</span>
             </div>
-            <div style="font-size: 12px; color: #ef4444; font-weight: bold; margin-top: 4px;">📅 Exam Date: ${formatDate(e.exam_date)}</div>
-            ${e.start_time ? `<div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">⏱️ Time: ${formatTime(e.start_time)} ${e.end_time ? `- ${formatTime(e.end_time)}` : ''}</div>` : ''}
-            ${e.venue ? `<div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">📍 Venue: ${e.venue}</div>` : ''}
-            ${e.notes ? `<div style="font-size: 12px; color: #64748b; margin-top: 6px; font-style: italic; border-top: 1px dashed #334155; padding-top: 6px;">Note: ${e.notes}</div>` : ''}
+            <div style="font-size: 12px; color: #ef4444; font-weight: bold; margin-top: 4px;">📅 Exam Date: ${escapeHtml(formatDate(e.exam_date))}</div>
+            ${e.start_time ? `<div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">⏱️ Time: ${escapeHtml(formatTime(e.start_time))} ${e.end_time ? `- ${escapeHtml(formatTime(e.end_time))}` : ''}</div>` : ''}
+            ${e.venue ? `<div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">📍 Venue: ${escapeHtml(String(e.venue))}</div>` : ''}
+            ${e.notes ? `<div style="font-size: 12px; color: #64748b; margin-top: 6px; font-style: italic; border-top: 1px dashed #334155; padding-top: 6px;">Note: ${escapeHtml(String(e.notes))}</div>` : ''}
           </div>
         `
       })
@@ -1106,14 +1106,14 @@ function buildAcademicDigestHtml(params: AcademicDigestParams): string {
       ;(sem.courses || []).forEach((c: any) => {
         coursesList += `
           <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #334155; font-size: 12px;">
-            <span style="color: #e2e8f0;">${c.course_code ? c.course_code + ' - ' : ''}${c.course_name}</span>
-            <span style="color: #38bdf8; font-weight: bold;">Grade: ${c.grade} (${c.credit_hours} cr)</span>
+            <span style="color: #e2e8f0;">${c.course_code ? escapeHtml(String(c.course_code)) + ' - ' : ''}${escapeHtml(String(c.course_name || ''))}</span>
+            <span style="color: #38bdf8; font-weight: bold;">Grade: ${escapeHtml(String(c.grade || ''))} (${Number(c.credit_hours) || 0} cr)</span>
           </div>
         `
       })
       semRows += `
         <div style="margin-bottom: 14px; padding: 12px; background: #1e293b; border-radius: 8px; border: 1px solid #334155;">
-          <div style="font-weight: bold; color: #ffffff; font-size: 14px; margin-bottom: 8px;">🎓 ${sem.name}</div>
+          <div style="font-weight: bold; color: #ffffff; font-size: 14px; margin-bottom: 8px;">🎓 ${escapeHtml(String(sem.name || ''))}</div>
           ${coursesList || '<div style="font-size: 11px; color: #64748b;">No courses listed</div>'}
         </div>
       `
@@ -1133,10 +1133,10 @@ function buildAcademicDigestHtml(params: AcademicDigestParams): string {
       itemsHtml += `
         <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; margin-bottom: 8px;">
           <div>
-            <span style="font-weight: bold; color: #ffffff; font-size: 14px;">${l.activity_type || 'Gym'}</span>
-            <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">📅 Date: ${formatDate(l.log_date)}</div>
+            <span style="font-weight: bold; color: #ffffff; font-size: 14px;">${escapeHtml(String(l.activity_type || 'Gym'))}</span>
+            <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">📅 Date: ${escapeHtml(formatDate(l.log_date))}</div>
           </div>
-          <span style="font-size: 12px; background: rgba(16, 185, 129, 0.1); color: #10b981; padding: 4px 10px; border-radius: 9999px; border: 1px solid rgba(16, 185, 129, 0.2); font-weight: bold;">+${l.xp_earned || 20} XP</span>
+          <span style="font-size: 12px; background: rgba(16, 185, 129, 0.1); color: #10b981; padding: 4px 10px; border-radius: 9999px; border: 1px solid rgba(16, 185, 129, 0.2); font-weight: bold;">+${Number(l.xp_earned) || 20} XP</span>
         </div>
       `
     })
@@ -1166,11 +1166,11 @@ function buildAcademicDigestHtml(params: AcademicDigestParams): string {
       mealItemsHtml += `
         <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; margin-bottom: 8px;">
           <div>
-            <span style="font-weight: bold; color: #ffffff; font-size: 14px;">${l.name || 'Meal'}</span>
-            <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">🍽️ ${l.meal_type || 'Lunch'} · 📅 ${formatDate(l.log_date || l.date)}</div>
-            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">P: ${l.protein || 0}g · C: ${l.carbs || 0}g · F: ${l.fats || 0}g</div>
+            <span style="font-weight: bold; color: #ffffff; font-size: 14px;">${escapeHtml(String(l.name || 'Meal'))}</span>
+            <div style="font-size: 12px; color: #94a3b8; margin-top: 2px;">🍽️ ${escapeHtml(String(l.meal_type || 'Lunch'))} · 📅 ${escapeHtml(formatDate(l.log_date || l.date))}</div>
+            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">P: ${Number(l.protein) || 0}g · C: ${Number(l.carbs) || 0}g · F: ${Number(l.fats) || 0}g</div>
           </div>
-          <span style="font-size: 12px; background: rgba(245, 158, 11, 0.1); color: #f59e0b; padding: 4px 10px; border-radius: 9999px; border: 1px solid rgba(245, 158, 11, 0.2); font-weight: bold;">${l.calories || 0} kcal</span>
+          <span style="font-size: 12px; background: rgba(245, 158, 11, 0.1); color: #f59e0b; padding: 4px 10px; border-radius: 9999px; border: 1px solid rgba(245, 158, 11, 0.2); font-weight: bold;">${Number(l.calories) || 0} kcal</span>
         </div>
       `
     })
@@ -1235,9 +1235,9 @@ function buildAcademicDigestHtml(params: AcademicDigestParams): string {
           </div>
           
           <div class="profile-card">
-            <div style="font-weight: bold; color: #ffffff; font-size: 15px; margin-bottom: 4px;">👤 ${fullName}</div>
-            ${university ? `<div style="font-size: 12px; color: #94a3b8;">🏫 ${university}</div>` : ''}
-            ${course ? `<div style="font-size: 12px; color: #94a3b8;">📚 ${course}</div>` : ''}
+            <div style="font-weight: bold; color: #ffffff; font-size: 15px; margin-bottom: 4px;">👤 ${escapeHtml(String(fullName || 'Student'))}</div>
+            ${university ? `<div style="font-size: 12px; color: #94a3b8;">🏫 ${escapeHtml(String(university))}</div>` : ''}
+            ${course ? `<div style="font-size: 12px; color: #94a3b8;">📚 ${escapeHtml(String(course))}</div>` : ''}
           </div>
 
           ${classesHtml}

@@ -1,4 +1,30 @@
+import { createClient } from '@supabase/supabase-js'
+
 const CHAT_MODEL = 'openai/gpt-oss-120b'
+
+const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://wyvwflunwzdbluqrwyuz.supabase.co'
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
+const authSupabase = createClient(supabaseUrl, supabaseKey, {
+  auth: { autoRefreshToken: false, persistSession: false }
+})
+
+const rateLimitStore = new Map()
+const RATE_LIMIT_WINDOW_MS = 60 * 1000
+const MAX_PROMPT_CHARS = 20000
+const MAX_BASE64_IMAGE_CHARS = 14 * 1024 * 1024
+const MAX_BASE64_AUDIO_CHARS = 20 * 1024 * 1024
+
+function checkRateLimit(userId, limit = 30) {
+  const now = Date.now()
+  const entry = rateLimitStore.get(userId)
+  if (!entry || now > entry.resetAt) {
+    rateLimitStore.set(userId, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
+    return true
+  }
+  if (entry.count >= limit) return false
+  entry.count += 1
+  return true
+}
 
 async function sendDatadogLog(metrics) {
   const ddKey = process.env.DATADOG_API_KEY
@@ -31,6 +57,33 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
+  // Authenticate caller via Supabase JWT
+  const authHeader = req.headers.authorization || ''
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized: sign in to use Axon AI' })
+  }
+
+  const { data: { user: caller }, error: authErr } = await authSupabase.auth.getUser(token)
+  if (authErr || !caller) {
+    return res.status(401).json({ error: 'Unauthorized: invalid or expired session' })
+  }
+
+  const { data: callerProfile } = await authSupabase
+    .from('profiles')
+    .select('role, is_active')
+    .eq('id', caller.id)
+    .maybeSingle()
+
+  if (callerProfile?.is_active === false) {
+    return res.status(403).json({ error: 'Account has been deactivated' })
+  }
+
+  const callerRole = callerProfile?.role || 'student'
+  if (!checkRateLimit(caller.id, callerRole === 'manager' ? 60 : 30)) {
+    return res.status(429).json({ error: 'Too many AI requests. Please wait a minute and try again.' })
+  }
+
   const apiKey = process.env.GROQ_API_KEY
   const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY
   const openrouterKey = process.env.OPENROUTER_API_KEY
@@ -43,10 +96,22 @@ export default async function handler(req, res) {
 
   try {
     const { mode, prompt, systemContext, base64Image, mimeType, history = [] } = req.body || {}
+    if (typeof prompt === 'string' && prompt.length > MAX_PROMPT_CHARS) {
+      return res.status(400).json({ error: 'Prompt is too long' })
+    }
+    if (typeof base64Image === 'string' && base64Image.length > MAX_BASE64_IMAGE_CHARS) {
+      return res.status(413).json({ error: 'Image payload too large' })
+    }
+    if (typeof req.body?.base64Audio === 'string' && req.body.base64Audio.length > MAX_BASE64_AUDIO_CHARS) {
+      return res.status(413).json({ error: 'Audio payload too large' })
+    }
     const safeMimeType = mimeType || 'image/jpeg'
     const cleanBase64 = base64Image ? base64Image.replace(/\s+/g, '') : ''
 
     if (mode === 'diagnostic') {
+      if (callerRole !== 'manager') {
+        return res.status(403).json({ error: 'Forbidden: manager privilege required' })
+      }
       const diagResults = {}
       try {
         const modelsRes = await fetch('https://api.groq.com/openai/v1/models', {
@@ -87,7 +152,6 @@ export default async function handler(req, res) {
       }
       return res.status(200).json({
         hasGroqKey: !!apiKey,
-        keyPrefix: apiKey ? apiKey.slice(0, 7) + '...' : null,
         results: diagResults
       })
     }

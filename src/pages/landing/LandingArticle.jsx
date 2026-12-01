@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link, useOutletContext, Navigate } from 'react-router-dom'
 import { ArrowLeft, Clock, Share2, Heart, MessageSquare, Send, Eye, Reply } from 'lucide-react'
+import DOMPurify from 'dompurify'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../components/Toast'
 import SEO from '../../components/SEO'
@@ -172,7 +173,7 @@ export default function LandingArticle() {
       )}
 
       <div className="prose prose-slate prose-lg max-w-none dark:prose-invert prose-headings:font-heading prose-headings:font-extrabold prose-a:text-theme-600 dark:prose-a:text-theme-400">
-        <div dangerouslySetInnerHTML={{ __html: post.content }} />
+        <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(post.content || '') }} />
       </div>
       
       <div className="mt-16 flex items-center justify-center gap-4 border-t border-slate-200 pt-8 dark:border-white/10">

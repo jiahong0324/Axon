@@ -3,16 +3,54 @@ import { createClient } from '@supabase/supabase-js'
 const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
 
-const supabase = createClient(supabaseUrl, supabaseKey)
+const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: { autoRefreshToken: false, persistSession: false }
+})
+
+function isValidPushEndpoint(endpoint) {
+  if (typeof endpoint !== 'string' || endpoint.length > 2048) return false
+  try {
+    const parsed = new URL(endpoint)
+    if (parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.toLowerCase()
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^169\.254\./.test(host)
+    ) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const { subscription, userId } = req.body || {}
-  if (!subscription || !userId) {
-    return res.status(400).json({ error: 'Missing subscription or userId' })
+  const authHeader = req.headers.authorization || ''
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
+  if (!token) {
+    return res.status(401).json({ error: 'Missing authorization token' })
+  }
+
+  const { data: { user: caller }, error: authErr } = await supabase.auth.getUser(token)
+  if (authErr || !caller) {
+    return res.status(401).json({ error: 'Unauthorized caller session' })
+  }
+
+  const userId = caller.id
+  const { subscription } = req.body || {}
+  if (!subscription || !isValidPushEndpoint(subscription.endpoint)) {
+    return res.status(400).json({ error: 'Missing or invalid push subscription' })
   }
 
   try {

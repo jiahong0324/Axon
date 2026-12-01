@@ -19,9 +19,14 @@ export function urlBase64ToUint8Array(base64String) {
 
 export async function saveSubscriptionToServer(subscription, userId) {
   try {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session?.access_token) return false
     const response = await fetch('/api/subscribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`
+      },
       body: JSON.stringify({ subscription, userId })
     })
     return response.ok

@@ -1,4 +1,29 @@
 import katex from 'katex'
+import DOMPurify from 'dompurify'
+
+function sanitizeHref(rawUrl = '') {
+  const trimmed = String(rawUrl).trim()
+  if (/^(https?:\/\/|mailto:|\/|#)/i.test(trimmed)) {
+    return trimmed
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+  }
+  return '#'
+}
+
+function sanitizeHtml(html) {
+  if (typeof window === 'undefined' || !DOMPurify || typeof DOMPurify.sanitize !== 'function') {
+    return html
+  }
+  return DOMPurify.sanitize(html, {
+    ADD_ATTR: ['target', 'rel', 'aria-hidden'],
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'button', 'style'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur']
+  })
+}
 
 export function markdownToHtml(text = '') {
   if (!text) return ''
@@ -61,7 +86,7 @@ export function markdownToHtml(text = '') {
       .replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold">$1</strong>')
       .replace(/\*(.*?)\*/g, '<em class="italic">$1</em>')
       .replace(/`(.*?)`/g, '<code class="bg-slate-800 text-purple-300 px-1.5 py-0.5 rounded text-xs font-mono border border-slate-700/60">$1</code>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-theme-400 underline hover:text-theme-300">$1</a>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => `<a href="${sanitizeHref(url)}" target="_blank" rel="noopener noreferrer" class="text-theme-400 underline hover:text-theme-300">${label}</a>`)
   }
 
   // Helper to parse table row cells
@@ -266,5 +291,5 @@ export function markdownToHtml(text = '') {
     finalHtml = finalHtml.split(`___MATH_BLOCK_${idx}___`).join(html)
   })
 
-  return finalHtml
+  return sanitizeHtml(finalHtml)
 }
