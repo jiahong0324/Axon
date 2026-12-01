@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { getCurrentUser } from './authSession'
 import { logActivity } from './logActivity'
 
 export const ACTIVITY_TYPES = ['Gym', 'Yoga', 'Run', 'Other']
@@ -515,8 +516,7 @@ export async function fetchExerciseData(userId) {
 
   let currentUser = null
   try {
-    const { data: { user } } = await supabase.auth.getUser()
-    currentUser = user
+    currentUser = await getCurrentUser()
   } catch (e) {}
 
   const isSelf = Boolean(currentUser && (!userId || currentUser.id === userId))

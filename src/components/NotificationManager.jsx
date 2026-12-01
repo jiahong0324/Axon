@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { registerPushSubscription } from '../lib/pushNotifications'
+import { getCurrentUser } from '../lib/authSession'
 
 export default function NotificationManager() {
   useEffect(() => {
@@ -45,7 +46,7 @@ export default function NotificationManager() {
 
       lastRegistrationAttempt = Date.now()
       registrationPromise = (async () => {
-        const { data: { user } } = await supabase.auth.getUser()
+        const user = await getCurrentUser()
         if (user) await registerPushSubscription(user)
       })().catch(error => {
         console.error('Error syncing web push subscription:', error)
@@ -109,7 +110,7 @@ export default function NotificationManager() {
         }
       }
 
-      const { data: { user } } = await supabase.auth.getUser()
+      const user = await getCurrentUser()
       if (!user) return
 
       const { data: reminders } = await supabase

@@ -1,14 +1,16 @@
 import { ChevronDown, MapPin, Plus, Sparkles, Trash2, Pencil } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import EmptyState from '../components/EmptyState'
 import { useConfirmDialog } from '../components/ConfirmModal'
-import ImageUploadAnalyzer from '../components/ImageUploadAnalyzer'
 import Modal from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { logActivity } from '../lib/logActivity'
 import { clearCache, readCache, writeCache } from '../lib/cache'
 import { compactSessionIfNeeded, isBadRequestError } from '../lib/sessionRepair'
 import { supabase } from '../lib/supabase'
+import { getCurrentSession, getCurrentUser } from '../lib/authSession'
+
+const ImageUploadAnalyzer = lazy(() => import('../components/ImageUploadAnalyzer'))
 import { dateLabel, daysFromToday, formatTime } from '../lib/utils'
 import { useLanguage } from '../components/LanguageProvider'
 import SubjectSelect from '../components/SubjectSelect'
@@ -59,13 +61,21 @@ export default function ExamPage() {
   const { confirm, ConfirmDialog } = useConfirmDialog()
   const { t } = useLanguage()
 
+  const lastFocusFetchRef = useRef(0)
+
   useEffect(() => {
     fetchExams()
+    const handleFocus = () => {
+      const now = Date.now()
+      if (now - lastFocusFetchRef.current < 15_000) return
+      lastFocusFetchRef.current = now
+      fetchExams()
+    }
     window.addEventListener('axon_exams_updated', fetchExams)
-    window.addEventListener('focus', fetchExams)
+    window.addEventListener('focus', handleFocus)
     return () => {
       window.removeEventListener('axon_exams_updated', fetchExams)
-      window.removeEventListener('focus', fetchExams)
+      window.removeEventListener('focus', handleFocus)
     }
   }, [])
 
@@ -73,8 +83,8 @@ export default function ExamPage() {
 
   async function fetchExams(opts = {}) {
     const retried = opts?.retried === true
-    const { data: { session } } = await supabase.auth.getSession()
-    const user = session?.user || (await supabase.auth.getUser()).data.user
+    const session = await getCurrentSession()
+    const user = session?.user || null
     if (!user) {
       setLoading(false)
       return
@@ -92,9 +102,10 @@ export default function ExamPage() {
       setLoading(true)
     }
 
-    const [{ data, error }, { data: resultRows, error: resultsError }] = await Promise.all([
+    const [{ data, error }, { data: resultRows, error: resultsError }, { data: classesData }] = await Promise.all([
       supabase.from('exams').select('*').eq('user_id', user.id).order('exam_date'),
-      supabase.from('exam_results').select('*').eq('student_id', user.id)
+      supabase.from('exam_results').select('*').eq('student_id', user.id),
+      supabase.from('classes').select('subject').eq('user_id', user.id)
     ])
 
     if (!retried && (isBadRequestError(error) || isBadRequestError(resultsError))) {
@@ -122,7 +133,6 @@ export default function ExamPage() {
       writeCache(cacheKey, { exams: data || [], results: nextResults })
     }
 
-    const { data: classesData } = await supabase.from('classes').select('subject').eq('user_id', user.id)
     if (classesData) {
       setSubjects([...new Set(classesData.map(c => c.subject))])
     }
@@ -132,7 +142,7 @@ export default function ExamPage() {
   async function addExam(e) {
     e.preventDefault()
     setIsSubmitting(true)
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
 
     if (editingId) {
       const { error } = await supabase.from('exams').update(form).eq('id', editingId)
@@ -180,7 +190,7 @@ export default function ExamPage() {
   }
 
   async function saveAll(items) {
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
     const validItems = items.filter(item => item.subject && item.exam_date)
     if (validItems.length === 0) return showToast('No valid exams to save. Check subject and date fields.', 'error')
     const { error } = await supabase.from('exams').insert(validItems.map(item => ({ ...item, user_id: user.id })))
@@ -204,8 +214,7 @@ export default function ExamPage() {
     const deleted = exams.find(e => e.id === id)
     const { error } = await supabase.from('exams').delete().eq('id', id)
     if (error) return showToast('Exam could not be deleted.', 'error')
-    const { data: { session } } = await supabase.auth.getSession()
-    const user = session?.user || (await supabase.auth.getUser()).data.user
+    const user = await getCurrentUser()
     if (deleted) {
       await logActivity('Deleted exam', 'exam', deleted.subject, user?.id, {
         exam_date: deleted.exam_date,
@@ -222,7 +231,7 @@ export default function ExamPage() {
 
   async function clearExams() {
     if (!await confirm({ title: 'Clear exams?', message: 'All exams will be deleted. This cannot be undone.', confirmText: 'Clear' })) return
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
     const { error } = await supabase.from('exams').delete().eq('user_id', user.id)
     if (error) return showToast('Could not clear exams.', 'error')
     clearCache(examsCacheKey(user.id))
@@ -312,7 +321,11 @@ export default function ExamPage() {
         maxWidth="max-w-lg"
         bodyClassName="overflow-hidden"
       >
-        <ImageUploadAnalyzer type="exam" onResult={saveAll} onStepChange={setAnalyzerStep} />
+        {analyzerOpen && (
+          <Suspense fallback={null}>
+            <ImageUploadAnalyzer type="exam" onResult={saveAll} onStepChange={setAnalyzerStep} />
+          </Suspense>
+        )}
       </Modal>
       {ConfirmDialog}
     </main>

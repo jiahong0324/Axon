@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { getCurrentUser } from './authSession'
 import { logActivity } from './logActivity'
 import { safeSetItem } from './safeStorage'
 
@@ -135,8 +136,7 @@ export async function fetchNutritionData(userId, fallbackMetadata = null) {
 
   // 2. Fetch from Supabase cloud (both table and auth user_metadata fallback)
   try {
-    const authRes = await supabase.auth.getUser()
-    const currentUser = authRes?.data?.user
+    const currentUser = await getCurrentUser()
     const isSelf = Boolean(currentUser && currentUser.id === userId)
     const metadata = isSelf ? (currentUser?.user_metadata || {}) : (fallbackMetadata || {})
 

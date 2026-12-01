@@ -1,11 +1,13 @@
 import { Award, Bell, BookOpen, Bot, CalendarDays, CheckSquare, Flame, LayoutDashboard, LogOut, MoreHorizontal, Settings, X, MessageSquare, Globe } from 'lucide-react'
-import { useState } from 'react'
-import FeedbackModal from './FeedbackModal'
+import { Suspense, lazy, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { initials } from '../lib/utils'
 import { useLanguage } from './LanguageProvider'
 import { markExplicitLogout } from '../lib/authEvents'
+import { prefetchRoute } from '../lib/routePrefetch'
+
+const FeedbackModal = lazy(() => import('./FeedbackModal'))
 
 const navItems = [
   { label: 'Home', tKey: 'sidebar.home', path: '/home', icon: LayoutDashboard },
@@ -52,7 +54,15 @@ export default function Sidebar({ user }) {
         </div>
         <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto scrollbar-hide py-1">
           {navItems.map(item => (
-            <NavLink key={item.path} to={item.path} end={item.path === '/home'} className={linkClass}>
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.path === '/home'}
+              className={linkClass}
+              onMouseEnter={() => prefetchRoute(item.path)}
+              onFocus={() => prefetchRoute(item.path)}
+              onTouchStart={() => prefetchRoute(item.path)}
+            >
               <item.icon className="h-5 w-5 shrink-0" />
               <span className="truncate">{item.tKey ? t(item.tKey) : item.label}</span>
             </NavLink>
@@ -89,6 +99,8 @@ export default function Sidebar({ user }) {
             key={item.path}
             to={item.path}
             end={item.path === '/home'}
+            onMouseEnter={() => prefetchRoute(item.path)}
+            onTouchStart={() => prefetchRoute(item.path)}
             className={({ isActive }) => `nav-item relative flex min-h-[56px] flex-col items-center justify-center rounded-xl text-[11px] font-medium ${isActive ? 'text-theme-500 dark:text-theme-400' : 'text-slate-500 dark:text-slate-400'}`}
           >
             {({ isActive }) => <>
@@ -134,7 +146,11 @@ export default function Sidebar({ user }) {
           </div>
         </div>
       )}
-      <FeedbackModal isOpen={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      {feedbackOpen && (
+        <Suspense fallback={null}>
+          <FeedbackModal isOpen={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+        </Suspense>
+      )}
     </>
   )
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'axon-v31-security-hardening'
+const CACHE_NAME = 'axon-v32-perf-cache'
 const STATIC_ASSETS = ['/', '/manifest.json']
 
 self.addEventListener('install', event => {
@@ -35,11 +35,23 @@ self.addEventListener('fetch', event => {
     return
   }
 
+  const isImmutableAsset = url.pathname.startsWith('/assets/')
   event.respondWith(
-    caches.match(event.request).then(cached => cached || fetch(event.request).catch(() => {
-      if (event.request.url.includes('/assets/')) return new Response('Asset not found', { status: 404 })
-      return caches.match('/index.html')
-    }))
+    caches.match(event.request).then(cached => {
+      if (cached) return cached
+      return fetch(event.request)
+        .then(response => {
+          if (isImmutableAsset && response.ok && response.type === 'basic') {
+            const clone = response.clone()
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone))
+          }
+          return response
+        })
+        .catch(() => {
+          if (isImmutableAsset) return new Response('Asset not found', { status: 404 })
+          return caches.match('/index.html')
+        })
+    })
   )
 })
 

@@ -1,9 +1,8 @@
 import { Bot, BookOpen, Calendar, Check, ChevronDown, Plus, Sparkles, Trash2, Pencil } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import CountdownBadge from '../components/CountdownBadge'
 import { useConfirmDialog } from '../components/ConfirmModal'
 import EmptyState from '../components/EmptyState'
-import ImageUploadAnalyzer from '../components/ImageUploadAnalyzer'
 import Modal from '../components/Modal'
 import PriorityBadge from '../components/PriorityBadge'
 import { useToast } from '../components/Toast'
@@ -13,7 +12,10 @@ import { logActivity } from '../lib/logActivity'
 import { clearCache, readCache, writeCache } from '../lib/cache'
 import { compactSessionIfNeeded, isBadRequestError } from '../lib/sessionRepair'
 import { supabase } from '../lib/supabase'
-import { markdownToHtml } from '../lib/utils'
+import { getCurrentSession, getCurrentUser } from '../lib/authSession'
+
+const ImageUploadAnalyzer = lazy(() => import('../components/ImageUploadAnalyzer'))
+import { markdownToHtml } from '../lib/markdown'
 import { SkeletonList } from '../components/SkeletonLoader'
 import { useLanguage } from '../components/LanguageProvider'
 import SubjectSelect from '../components/SubjectSelect'
@@ -39,13 +41,21 @@ export default function AssignmentPage() {
   const { confirm, ConfirmDialog } = useConfirmDialog()
   const { t } = useLanguage()
 
+  const lastFocusFetchRef = useRef(0)
+
   useEffect(() => {
     fetchItems()
+    const handleFocus = () => {
+      const now = Date.now()
+      if (now - lastFocusFetchRef.current < 15_000) return
+      lastFocusFetchRef.current = now
+      fetchItems()
+    }
     window.addEventListener('axon_assignments_updated', fetchItems)
-    window.addEventListener('focus', fetchItems)
+    window.addEventListener('focus', handleFocus)
     return () => {
       window.removeEventListener('axon_assignments_updated', fetchItems)
-      window.removeEventListener('focus', fetchItems)
+      window.removeEventListener('focus', handleFocus)
     }
   }, [])
 
@@ -53,8 +63,8 @@ export default function AssignmentPage() {
 
   async function fetchItems(opts = {}) {
     const retried = opts?.retried === true
-    const { data: { session } } = await supabase.auth.getSession()
-    const user = session?.user || (await supabase.auth.getUser()).data.user
+    const session = await getCurrentSession()
+    const user = session?.user || null
     if (!user) {
       setLoading(false)
       return
@@ -69,7 +79,10 @@ export default function AssignmentPage() {
       setLoading(true)
     }
 
-    const { data, error } = await supabase.from('assignments').select('*').eq('user_id', user.id).order('deadline')
+    const [{ data, error }, { data: classesData }] = await Promise.all([
+      supabase.from('assignments').select('*').eq('user_id', user.id).order('deadline'),
+      supabase.from('classes').select('subject').eq('user_id', user.id)
+    ])
     if (error) {
       if (!retried && isBadRequestError(error)) {
         const compacted = await compactSessionIfNeeded(session, { force: true })
@@ -86,7 +99,6 @@ export default function AssignmentPage() {
       writeCache(cacheKey, nextItems)
     }
     
-    const { data: classesData } = await supabase.from('classes').select('subject').eq('user_id', user.id)
     if (classesData) {
       setSubjects([...new Set(classesData.map(c => c.subject))])
     }
@@ -97,7 +109,7 @@ export default function AssignmentPage() {
   async function addItem(e) {
     e.preventDefault()
     setIsSubmitting(true)
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
     
     if (editingId) {
       const { error } = await supabase.from('assignments').update(form).eq('id', editingId)
@@ -141,7 +153,7 @@ export default function AssignmentPage() {
   }
 
   async function saveAll(items) {
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
     const validItems = items.filter(item => item.title && item.deadline)
     if (validItems.length === 0) return showToast('No valid assignments to save. Check title and deadline fields.', 'error')
     const rows = validItems.map(item => ({ priority: 'Medium', status: 'Pending', notes: '', ...item, user_id: user.id }))
@@ -162,8 +174,7 @@ export default function AssignmentPage() {
   async function updateItem(id, updates) {
     const { error } = await supabase.from('assignments').update(updates).eq('id', id)
     if (error) return showToast('Assignment could not be updated.', 'error')
-    const { data: { session } } = await supabase.auth.getSession()
-    const user = session?.user || (await supabase.auth.getUser()).data.user
+    const user = await getCurrentUser()
     const item = items.find(item => item.id === id)
     if (updates.status === 'Done' && item?.status !== 'Done') {
       await logActivity('Completed assignment', 'assignment', item.title, user?.id, {
@@ -184,8 +195,7 @@ export default function AssignmentPage() {
     const item = items.find(i => i.id === id)
     const { error } = await supabase.from('assignments').delete().eq('id', id)
     if (error) return showToast('Assignment could not be deleted.', 'error')
-    const { data: { session } } = await supabase.auth.getSession()
-    const user = session?.user || (await supabase.auth.getUser()).data.user
+    const user = await getCurrentUser()
     if (item) {
       await logActivity('Deleted assignment', 'assignment', item.title, user?.id, {
         subject: item.subject
@@ -201,7 +211,7 @@ export default function AssignmentPage() {
 
   async function clearAssignments() {
     if (!await confirm({ title: 'Clear assignments?', message: 'All assignments will be deleted. This cannot be undone.', confirmText: 'Clear' })) return
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
     const { error } = await supabase.from('assignments').delete().eq('user_id', user.id)
     if (error) return showToast('Could not clear assignments.', 'error')
     clearCache(assignmentsCacheKey(user.id))
@@ -331,7 +341,11 @@ export default function AssignmentPage() {
         maxWidth="max-w-lg"
         bodyClassName="overflow-hidden"
       >
-        <ImageUploadAnalyzer type="assignment" onResult={saveAll} onStepChange={setAnalyzerStep} />
+        {analyzerOpen && (
+          <Suspense fallback={null}>
+            <ImageUploadAnalyzer type="assignment" onResult={saveAll} onStepChange={setAnalyzerStep} />
+          </Suspense>
+        )}
       </Modal>
       {ConfirmDialog}
     </main>

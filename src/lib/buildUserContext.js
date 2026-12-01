@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import { supabase } from './supabase'
+import { getCurrentUser } from './authSession'
 import { formatTime } from './utils'
 import { calculateOverallCGPA, calculateSemesterGPA } from './tarumtGrading'
 import { fetchExerciseData, calculateStreakAndStats, getLevelInfo } from './exerciseUtils'
@@ -9,7 +10,7 @@ import { DEFAULT_PREFERENCES } from './preferences'
 import { faqs } from '../data/faqs'
 
 export async function buildUserContext() {
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) return ''
 
   const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle()

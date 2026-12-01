@@ -21,7 +21,7 @@ import {
 import { askGroq } from '../lib/groq'
 import { supabase } from '../lib/supabase'
 import { logActivity } from '../lib/logActivity'
-import { markdownToHtml } from '../lib/utils'
+import { markdownToHtml } from '../lib/markdown'
 import SEO from '../components/SEO'
 import DietNutritionTab from '../components/exercise/DietNutritionTab'
 import {

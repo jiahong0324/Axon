@@ -1,11 +1,12 @@
 import { ArrowRight, Calendar, Check, CheckSquare, ChevronDown, Clock, CopyCheck, GraduationCap, GripVertical, LayoutGrid, MapPin, MoreHorizontal, Plus, ShieldCheck, Sparkles, Square, Trash2, User } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder } from 'framer-motion'
 import ClassTypeBadge from '../components/ClassTypeBadge'
 import { useConfirmDialog } from '../components/ConfirmModal'
 import EmptyState from '../components/EmptyState'
-import ImageUploadAnalyzer from '../components/ImageUploadAnalyzer'
 import Modal from '../components/Modal'
+
+const ImageUploadAnalyzer = lazy(() => import('../components/ImageUploadAnalyzer'))
 import { useToast } from '../components/Toast'
 import { logActivity } from '../lib/logActivity'
 import { supabase } from '../lib/supabase'
@@ -2106,7 +2107,11 @@ export default function TimetablePage() {
         bodyClassName="overflow-hidden"
         fullScreenMobile={analyzerStep === 'results'}
       >
-        <ImageUploadAnalyzer type="timetable" onResult={saveAll} onStepChange={setAnalyzerStep} />
+        {analyzerOpen && (
+          <Suspense fallback={null}>
+            <ImageUploadAnalyzer type="timetable" onResult={saveAll} onStepChange={setAnalyzerStep} />
+          </Suspense>
+        )}
       </Modal>
       {ConfirmDialog}
     </main>

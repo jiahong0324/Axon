@@ -20,6 +20,16 @@ import SEO from '../components/SEO'
 import { NotificationBellButton } from '../components/NotificationCenter'
 import { parseAnnouncement } from '../lib/announcements'
 import { registerPushSubscription } from '../lib/pushNotifications'
+import { getCurrentSession } from '../lib/authSession'
+
+function LiveClock({ className }) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <p className={className}>{format(now, 'EEEE, dd MMMM yyyy · hh:mm:ss a')}</p>
+}
 
 export default function HomePage() {
   const [user, setUser] = useState(null)
@@ -35,8 +45,8 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true)
   const { showToast } = useToast()
   const { t } = useLanguage()
-  const [currentTime, setCurrentTime] = useState(new Date())
-  const todayName = format(currentTime, 'EEEE')
+  const [clockAnchor, setClockAnchor] = useState(() => new Date())
+  const todayName = format(clockAnchor, 'EEEE')
 
   const [exerciseLogs, setExerciseLogs] = useState([])
   const [exerciseFreezes, setExerciseFreezes] = useState(5)
@@ -69,17 +79,23 @@ export default function HomePage() {
     }
   }, [])
   useEffect(() => {
+    // Only refresh dashboard day/greeting anchor once per minute when hour/day changes
     const timer = setInterval(() => {
-      setCurrentTime(new Date())
-    }, 1000)
+      const next = new Date()
+      setClockAnchor(prev => (
+        prev.getHours() !== next.getHours() || prev.getDate() !== next.getDate()
+          ? next
+          : prev
+      ))
+    }, 60_000)
     return () => clearInterval(timer)
   }, [])
 
   async function fetchDashboard(opts = {}) {
     const retried = opts?.retried === true
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const activeUser = session?.user || (await supabase.auth.getUser()).data.user
+      const session = await getCurrentSession()
+      const activeUser = session?.user || null
       if (!activeUser) {
         setLoading(false)
         return
@@ -245,7 +261,7 @@ export default function HomePage() {
     }
   }
 
-  const todayStr = format(currentTime, 'yyyy-MM-dd')
+  const todayStr = format(clockAnchor, 'yyyy-MM-dd')
   const todayClasses = useMemo(() => {
     let semesterEndDate = (localStorage.getItem('axon_semester_end_date') || '').trim()
     let semesterStartDate = (localStorage.getItem('axon_semester_start_date') || '').trim()
@@ -277,7 +293,7 @@ export default function HomePage() {
   const dueSoon = assignments.filter(a => a.status !== 'Done').slice(0, 3)
   const nextExamDays = exams[0] ? daysFromToday(exams[0].exam_date) : null
   const nextExamValue = nextExamDays === null ? '-' : nextExamDays === 0 ? 'Today!' : nextExamDays
-  const hour = currentTime.getHours()
+  const hour = clockAnchor.getHours()
   const greeting = hour < 12 ? t('home.morning') : hour < 18 ? t('home.afternoon') : t('home.evening')
 
   if (loading) return (
@@ -286,7 +302,7 @@ export default function HomePage() {
       <main className="home-dashboard main-content scrollbar-hide">
         <header className="mb-6 flex flex-col justify-between gap-2 md:flex-row md:items-end">
           <h1 className="font-heading text-2xl font-bold">{greeting}... 👋</h1>
-          <p className="muted tabular-nums">{format(currentTime, 'EEEE, dd MMMM yyyy · hh:mm:ss a')}</p>
+          <LiveClock className="muted tabular-nums" />
         </header>
         <SkeletonStats />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
@@ -361,7 +377,7 @@ export default function HomePage() {
           <NotificationBellButton className="md:hidden shrink-0" />
         </div>
         <div className="flex items-center gap-3">
-          <p className="muted tabular-nums text-xs md:text-sm">{format(currentTime, 'EEEE, dd MMMM yyyy · hh:mm:ss a')}</p>
+          <LiveClock className="muted tabular-nums text-xs md:text-sm" />
           <NotificationBellButton className="hidden md:inline-flex shrink-0" />
         </div>
       </header>

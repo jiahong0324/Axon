@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { translations } from '../lib/i18n/translations'
 
 const LanguageContext = createContext()
@@ -12,14 +12,16 @@ export function LanguageProvider({ children }) {
   useEffect(() => {
     const handleSync = () => {
       const storedLang = localStorage.getItem('appLanguage')
-      if (storedLang && storedLang !== language) {
-        setLanguageState(storedLang)
+      if (storedLang) {
+        setLanguageState(prev => (storedLang !== prev ? storedLang : prev))
       }
     }
     const handleLanguageChanged = (e) => {
-      setLanguageState(e.detail)
+      if (e.detail) {
+        setLanguageState(prev => (e.detail !== prev ? e.detail : prev))
+      }
     }
-    
+
     window.addEventListener('language-changed', handleLanguageChanged)
     window.addEventListener('preferences-synced', handleSync)
 
@@ -27,26 +29,31 @@ export function LanguageProvider({ children }) {
       window.removeEventListener('language-changed', handleLanguageChanged)
       window.removeEventListener('preferences-synced', handleSync)
     }
+  }, [])
+
+  const t = useCallback((key, params = {}) => {
+    let text = translations[language]?.[key] || translations['en']?.[key] || key
+
+    // Simple parameter replacement: {name}
+    const paramKeys = Object.keys(params)
+    for (let i = 0; i < paramKeys.length; i++) {
+      const param = paramKeys[i]
+      text = text.replace(`{${param}}`, params[param])
+    }
+    return text
   }, [language])
 
-  const t = (key, params = {}) => {
-    let text = translations[language]?.[key] || translations['en']?.[key] || key
-    
-    // Simple parameter replacement: {name}
-    Object.keys(params).forEach(param => {
-      text = text.replace(`{${param}}`, params[param])
-    })
-    return text
-  }
-
-  const changeLanguage = (lang) => {
+  const changeLanguage = useCallback((lang) => {
     setLanguageState(lang)
-    // We don't save to localStorage here directly, we let the preferences.js updatePreference handle it
-    // But we trigger a fast UI update locally
-  }
+  }, [])
+
+  const value = useMemo(
+    () => ({ language, changeLanguage, t }),
+    [language, changeLanguage, t]
+  )
 
   return (
-    <LanguageContext.Provider value={{ language, changeLanguage, t }}>
+    <LanguageContext.Provider value={value}>
       {children}
     </LanguageContext.Provider>
   )

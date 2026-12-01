@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
-import { datadogRum } from '@datadog/browser-rum'
+import { addDatadogAction } from './datadog'
+import { getCurrentSession } from './authSession'
 
 const VISITOR_ID_KEY = 'axon_telemetry_vid'
 const CLIENT_VIEWS_KEY = 'axon_client_page_views'
@@ -124,7 +125,7 @@ export async function trackPageView(path, metadata = {}) {
     let userId = null
     let role = 'guest'
     try {
-      const { data: { session } } = await supabase.auth.getSession()
+      const session = await getCurrentSession()
       if (session?.user) {
         userId = session.user.id
         role = session.user.user_metadata?.role || (path.startsWith('/manager') ? 'manager' : 'student')
@@ -149,18 +150,14 @@ export async function trackPageView(path, metadata = {}) {
     storeLocalView(viewRecord)
 
     // 1. Send action to Datadog RUM if active
-    try {
-      if (typeof datadogRum?.addAction === 'function') {
-        datadogRum.addAction('page_view', {
-          path,
-          role,
-          visitorId,
-          device: env.deviceType,
-          browser: env.browser,
-          ...metadata
-        })
-      }
-    } catch {}
+    addDatadogAction('page_view', {
+      path,
+      role,
+      visitorId,
+      device: env.deviceType,
+      browser: env.browser,
+      ...metadata
+    })
 
     // 2. Insert into system_telemetry table if table exists
     supabase.from('system_telemetry').insert({

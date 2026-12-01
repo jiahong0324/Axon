@@ -1,11 +1,12 @@
 import { supabase } from './supabase'
 import { detectClientEnvironment } from './telemetry'
+import { getCurrentUser } from './authSession'
 
 export async function logActivity(action, entityType, entityName, customUserId = null, extraMetadata = {}) {
   try {
     let targetUserId = customUserId
     if (!targetUserId) {
-      const { data: { user } } = await supabase.auth.getUser()
+      const user = await getCurrentUser()
       if (!user) return
       targetUserId = user.id
     }

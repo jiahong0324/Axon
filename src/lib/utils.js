@@ -31,5 +31,3 @@ export function formatTime(timeStr) {
 export function initials(text = 'U') {
   return text.split(/\s|@/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || 'U'
 }
-
-export { markdownToHtml } from './markdown.js'

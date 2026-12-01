@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom'
 import Modal from '../../components/Modal'
 import { useToast } from '../../components/Toast'
 import { supabase } from '../../lib/supabase'
-import { initials, markdownToHtml } from '../../lib/utils'
+import { initials } from '../../lib/utils'
+import { markdownToHtml } from '../../lib/markdown'
 
 const dateOptions = ['All Time', 'Today', 'This Week', 'This Month']
 const roleOptions = [

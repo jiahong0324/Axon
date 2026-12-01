@@ -4,6 +4,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { initials } from '../lib/utils'
 import { markExplicitLogout } from '../lib/authEvents'
+import { prefetchRoute } from '../lib/routePrefetch'
 
 const navItems = [
   { label: 'Dashboard', path: '/manager', icon: LayoutDashboard },
@@ -48,7 +49,15 @@ export default function ManagerSidebar({ user, profile }) {
         </div>
         <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto scrollbar-hide py-1">
           {navItems.map(item => (
-            <NavLink key={item.path} to={item.path} end={item.path === '/manager'} className={linkClass}>
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.path === '/manager'}
+              className={linkClass}
+              onMouseEnter={() => prefetchRoute(item.path)}
+              onFocus={() => prefetchRoute(item.path)}
+              onTouchStart={() => prefetchRoute(item.path)}
+            >
               <item.icon className="h-5 w-5 shrink-0" />
               <span className="truncate">{item.label}</span>
             </NavLink>

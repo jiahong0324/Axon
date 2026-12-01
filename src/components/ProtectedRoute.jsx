@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Suspense, lazy, useEffect, useState } from 'react'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { clearCachedSession, getCurrentSession, setCachedSession } from '../lib/authSession'
 import NotificationManager from './NotificationManager'
-import NotificationCenter from './NotificationCenter'
 import Sidebar from './Sidebar'
-import ManagerSidebar from './ManagerSidebar'
 import { syncPreferences } from '../lib/preferences'
 import { compactSessionIfNeeded, isBadRequestError, isMetadataBloated } from '../lib/sessionRepair'
 import SplashLoading from './SplashLoading'
+import { prefetchRoleRoutes } from '../lib/routePrefetch'
+
+const ManagerSidebar = lazy(() => import('./ManagerSidebar'))
+const NotificationCenter = lazy(() => import('./NotificationCenter'))
 
 // In-memory cache across route changes so navigation between pages never re-flashes SplashLoading
 let cachedSession = null
@@ -18,6 +21,7 @@ export function clearAuthCache() {
   cachedSession = null
   cachedProfile = null
   initialAuthChecked = false
+  clearCachedSession()
 }
 
 export function updateAuthCache(updatedFields) {
@@ -53,14 +57,20 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
     if (session?.user) {
       syncPreferences(session.user)
     }
-  }, [session])
+  }, [session?.user?.id])
+
+  useEffect(() => {
+    if (!loading && session?.user && profile) {
+      prefetchRoleRoutes(profile.role || 'student')
+    }
+  }, [loading, session?.user?.id, profile?.role])
 
   useEffect(() => {
     let active = true
 
     async function checkAuth() {
       try {
-        const { data: { session: initialSession } } = await supabase.auth.getSession()
+        const initialSession = await getCurrentSession()
         let currentSession = initialSession
         if (currentSession?.user) {
           if (isMetadataBloated(currentSession.user)) {
@@ -131,6 +141,7 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
           cachedSession = currentSession
           cachedProfile = resolvedProfile
           initialAuthChecked = true
+          setCachedSession(currentSession)
 
           if (active) {
             setProfile(resolvedProfile)
@@ -140,6 +151,7 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
           cachedSession = null
           cachedProfile = null
           initialAuthChecked = true
+          clearCachedSession()
           if (active) {
             setSession(null)
             setProfile(null)
@@ -166,6 +178,7 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
           setLoading(false)
         } else if (currentSession) {
           cachedSession = currentSession
+          setCachedSession(currentSession)
           setSession(currentSession)
         }
       }
@@ -195,16 +208,28 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
 
   return (
     <div className="page-shell">
-      {role === 'manager' ? <ManagerSidebar user={session.user} profile={profile} /> : <Sidebar user={session.user} />}
+      {role === 'manager' ? (
+        <Suspense fallback={null}>
+          <ManagerSidebar user={session.user} profile={profile} />
+        </Suspense>
+      ) : (
+        <Sidebar user={session.user} />
+      )}
       <NotificationManager />
-      {role === 'student' && <NotificationCenter user={session.user} profile={profile} />}
+      {role === 'student' && (
+        <Suspense fallback={null}>
+          <NotificationCenter user={session.user} profile={profile} />
+        </Suspense>
+      )}
       {profile?._profileDbError && (
         <div className="fixed bottom-4 right-4 z-50 max-w-sm rounded-xl border border-amber-500/40 bg-amber-950/90 px-4 py-3 text-xs text-amber-100 shadow-lg backdrop-blur">
           <p className="font-semibold text-amber-300">Database Permission Warning</p>
           <p className="mt-1 opacity-90">{profile._profileDbError}</p>
         </div>
       )}
-      {children}
+      <Suspense fallback={null}>
+        {children ?? <Outlet />}
+      </Suspense>
     </div>
   )
 }
