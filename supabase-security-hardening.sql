@@ -390,16 +390,16 @@ begin
     raise exception 'Permission denied: invalid feedback user_id';
   end if;
 
-  if length(coalesce(new.message, '')) > 4000 then
+  if length(coalesce(to_jsonb(new)->>'message', '')) > 4000 then
     raise exception 'Feedback message exceeds maximum length';
   end if;
-  if length(coalesce(new.name, '')) > 120 then
+  if length(coalesce(to_jsonb(new)->>'name', '')) > 120 then
     raise exception 'Feedback name exceeds maximum length';
   end if;
-  if length(coalesce(new.email, '')) > 254 then
+  if length(coalesce(to_jsonb(new)->>'email', '')) > 254 then
     raise exception 'Feedback email exceeds maximum length';
   end if;
-  if length(coalesce(new.image_url, '')) > 600000 then
+  if length(coalesce(to_jsonb(new)->>'image_url', '')) > 600000 then
     raise exception 'Feedback attachment exceeds maximum size';
   end if;
 
@@ -513,24 +513,41 @@ do $$
 begin
   if to_regclass('public.announcements') is not null then
     execute 'drop policy if exists "Students can read announcements" on public.announcements';
-    execute $pol$
-      create policy "Students can read announcements" on public.announcements
-        for select to authenticated
-        using (
-          target_type is null
-          or target_type = 'all'
-          or (target_type = 'individual' and auth.uid()::text = any(target_ids))
-          or (
-            target_type = 'group'
-            and exists (
-              select 1 from public.profiles
-              where id = auth.uid()
-                and (course = target_group or university = target_group)
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'announcements' and column_name = 'target_type'
+    ) and exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'announcements' and column_name = 'target_ids'
+    ) and exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'announcements' and column_name = 'target_group'
+    ) then
+      execute $pol$
+        create policy "Students can read announcements" on public.announcements
+          for select to authenticated
+          using (
+            target_type is null
+            or target_type = 'all'
+            or (target_type = 'individual' and auth.uid()::text = any(target_ids))
+            or (
+              target_type = 'group'
+              and exists (
+                select 1 from public.profiles
+                where id = auth.uid()
+                  and (course = target_group or university = target_group)
+              )
             )
+            or public.is_manager()
           )
-          or public.is_manager()
-        )
-    $pol$;
+      $pol$;
+    else
+      execute $pol$
+        create policy "Students can read announcements" on public.announcements
+          for select to authenticated
+          using (auth.uid() is not null)
+      $pol$;
+    end if;
   end if;
 
   if to_regclass('public.announcement_reads') is not null then
