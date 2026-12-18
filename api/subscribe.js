@@ -1,55 +1,31 @@
-import { createClient } from '@supabase/supabase-js'
+import {
+  MAX_PUSH_SUBSCRIPTIONS_PER_USER,
+  authenticateActiveUser,
+  checkPersistentRateLimit,
+  getServiceSupabase,
+  isValidPushSubscription
+} from './_security.js'
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
-
-const supabase = createClient(supabaseUrl, supabaseKey, {
-  auth: { autoRefreshToken: false, persistSession: false }
-})
-
-function isValidPushEndpoint(endpoint) {
-  if (typeof endpoint !== 'string' || endpoint.length > 2048) return false
-  try {
-    const parsed = new URL(endpoint)
-    if (parsed.protocol !== 'https:') return false
-    const host = parsed.hostname.toLowerCase()
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '::1' ||
-      host.endsWith('.local') ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-      /^169\.254\./.test(host)
-    ) {
-      return false
-    }
-    return true
-  } catch {
-    return false
-  }
-}
+const supabase = getServiceSupabase()
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const authHeader = req.headers.authorization || ''
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
-  if (!token) {
-    return res.status(401).json({ error: 'Missing authorization token' })
+  const auth = await authenticateActiveUser(supabase, req)
+  if (auth.error) {
+    return res.status(auth.status).json({ error: auth.error })
   }
 
-  const { data: { user: caller }, error: authErr } = await supabase.auth.getUser(token)
-  if (authErr || !caller) {
-    return res.status(401).json({ error: 'Unauthorized caller session' })
+  const userId = auth.user.id
+  const allowed = await checkPersistentRateLimit(supabase, `subscribe:${userId}`, 20, 60 * 10)
+  if (!allowed) {
+    return res.status(429).json({ error: 'Too many subscription updates. Please wait a few minutes.' })
   }
 
-  const userId = caller.id
   const { subscription } = req.body || {}
-  if (!subscription || !isValidPushEndpoint(subscription.endpoint)) {
+  if (!isValidPushSubscription(subscription)) {
     return res.status(400).json({ error: 'Missing or invalid push subscription' })
   }
 
@@ -104,7 +80,22 @@ export default async function handler(req, res) {
       ? { ...subscription, _notification_state: existingState }
       : subscription
 
-    // 3. Store or update subscription. We use an upsert matching on user_id and endpoint.
+    // 3. Enforce per-user subscription cap (prune oldest excess rows)
+    const { data: existingRows } = await supabase
+      .from('push_subscriptions')
+      .select('id, endpoint, updated_at')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+
+    const otherRows = (existingRows || []).filter(r => r.endpoint !== endpoint)
+    if (otherRows.length >= MAX_PUSH_SUBSCRIPTIONS_PER_USER) {
+      const idsToPrune = otherRows.slice(MAX_PUSH_SUBSCRIPTIONS_PER_USER - 1).map(r => r.id)
+      if (idsToPrune.length > 0) {
+        await supabase.from('push_subscriptions').delete().in('id', idsToPrune)
+      }
+    }
+
+    // 4. Store or update subscription. We use an upsert matching on user_id and endpoint.
     const { error } = await supabase
       .from('push_subscriptions')
       .upsert({

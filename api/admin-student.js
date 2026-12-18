@@ -1,11 +1,6 @@
-import { createClient } from '@supabase/supabase-js'
+import { authenticateActiveUser, getServiceSupabase } from './_security.js'
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://wyvwflunwzdbluqrwyuz.supabase.co'
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
-
-const adminSupabase = createClient(supabaseUrl, supabaseKey, {
-  auth: { autoRefreshToken: false, persistSession: false }
-})
+const adminSupabase = getServiceSupabase()
 
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -13,28 +8,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    const authHeader = req.headers.authorization || ''
-    const token = authHeader.replace(/^Bearer\s+/i, '')
-    if (!token) {
-      return res.status(401).json({ error: 'Missing authorization token' })
+    const auth = await authenticateActiveUser(adminSupabase, req, { requireManager: true })
+    if (auth.error) {
+      return res.status(auth.status).json({ error: auth.error })
     }
-
-    // Verify caller session
-    const { data: { user: caller }, error: authErr } = await adminSupabase.auth.getUser(token)
-    if (authErr || !caller) {
-      return res.status(401).json({ error: 'Unauthorized caller session' })
-    }
-
-    // Verify manager role
-    const { data: profile } = await adminSupabase
-      .from('profiles')
-      .select('role')
-      .eq('id', caller.id)
-      .maybeSingle()
-
-    if (profile?.role !== 'manager') {
-      return res.status(403).json({ error: 'Forbidden: manager privilege required' })
-    }
+    const caller = auth.user
 
     const { studentId, mode } = req.query || {}
     const body = req.body || {}
@@ -100,17 +78,21 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'studentId is required for this action' })
       }
 
-      // Guardrail: prevent destructive/credential changes against self or other managers
-      if (['change_password', 'change_email', 'deactivate', 'delete_account'].includes(action)) {
-        if (targetStudentId === caller.id) {
+      // Guardrail: prevent destructive/credential/transfer changes against self or other managers
+      if (['change_password', 'change_email', 'send_reset_email', 'deactivate', 'delete_account', 'transfer_data'].includes(action)) {
+        const idsToProtect = [targetStudentId]
+        if (action === 'transfer_data') {
+          const destId = (postData.toStudentId || body.toStudentId || '').trim()
+          if (destId) idsToProtect.push(destId)
+        }
+        if (idsToProtect.includes(caller.id)) {
           return res.status(400).json({ error: 'Cannot perform this action on your own manager account' })
         }
-        const { data: targetProfile } = await adminSupabase
+        const { data: targetProfiles } = await adminSupabase
           .from('profiles')
-          .select('role')
-          .eq('id', targetStudentId)
-          .maybeSingle()
-        if (targetProfile?.role === 'manager') {
+          .select('id, role')
+          .in('id', idsToProtect)
+        if ((targetProfiles || []).some(p => p.role === 'manager')) {
           return res.status(403).json({ error: 'Cannot modify another manager account via student actions' })
         }
       }
@@ -135,8 +117,8 @@ export default async function handler(req, res) {
       }
 
       if (action === 'send_reset_email') {
-        const { data: studentProfile } = await adminSupabase.from('profiles').select('email').eq('id', targetStudentId).maybeSingle()
-        const targetEmail = studentProfile?.email
+        const { data: targetAuthUser } = await adminSupabase.auth.admin.getUserById(targetStudentId)
+        const targetEmail = targetAuthUser?.user?.email
         if (!targetEmail) return res.status(404).json({ error: 'Student email not found' })
         const { error } = await adminSupabase.auth.resetPasswordForEmail(targetEmail)
         if (error) return res.status(400).json({ error: error.message })

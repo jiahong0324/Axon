@@ -1,10 +1,8 @@
-import { createClient } from '@supabase/supabase-js'
 import crypto from 'node:crypto'
 import webpush from 'web-push'
+import { PUSH_REQUEST_TIMEOUT_MS, getServiceSupabase, isValidPushEndpoint } from './_security.js'
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
-const supabase = createClient(supabaseUrl, supabaseKey)
+const supabase = getServiceSupabase()
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur'
 // The cron job should run every minute. This window lets a delayed/cold-started
@@ -97,6 +95,9 @@ function notificationKey(id, date) {
 
 async function processSubscription(sub, context) {
   const subObject = sub.subscription || {}
+  if (!isValidPushEndpoint(subObject.endpoint)) {
+    return { sentCount: 0, expired: false }
+  }
   const prefs = subObject.preferences || {}
   const notifyMinutes = Math.max(0, parseInt(prefs.axon_notify_minutes || '10', 10) || 10)
   const attendanceMinutes = Math.max(0, parseInt(prefs.axon_attendance_minutes || '10', 10) || 10)
@@ -238,7 +239,7 @@ async function processSubscription(sub, context) {
         }),
         // High urgency helps mobile push services wake a sleeping device. TTL
         // also lets the provider deliver shortly after a temporary disconnect.
-        { TTL: 86400, urgency: 'high' }
+        { TTL: 86400, urgency: 'high', timeout: PUSH_REQUEST_TIMEOUT_MS }
       )
 
       sentState[payload.key] = Date.now()
@@ -289,6 +290,10 @@ export default async function handler(req, res) {
   const expectedBuf = Buffer.from(expectedHeader)
   if (providedBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(providedBuf, expectedBuf)) {
     return res.status(401).json({ error: 'Unauthorized trigger' })
+  }
+
+  if (!supabase) {
+    return res.status(500).json({ error: 'SUPABASE_SERVICE_ROLE_KEY is not configured on server' })
   }
 
   if (!vapidPublicKey || !vapidPrivateKey) {

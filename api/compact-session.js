@@ -264,6 +264,15 @@ export default async function handler(req, res) {
     }
 
     const user = verified.user
+    const { data: callerProfile } = await adminSupabase
+      .from('profiles')
+      .select('is_active')
+      .eq('id', user.id)
+      .maybeSingle()
+    if (callerProfile?.is_active === false) {
+      return res.status(403).json({ error: 'Account has been deactivated' })
+    }
+
     const currentRefreshToken = verified.session.refresh_token
     const meta = user.user_metadata || {}
     const beforeBytes = byteSize(meta)

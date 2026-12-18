@@ -52,8 +52,64 @@ Deno.serve(async req => {
     const { data: { user: caller }, error: callerError } = await adminClient.auth.getUser(jwt)
     if (callerError || !caller) return json({ error: 'Unauthorized' }, 401)
 
-    const { data: profile } = await adminClient.from('profiles').select('role').eq('id', caller.id).single()
+    const { data: profile } = await adminClient.from('profiles').select('role, is_active').eq('id', caller.id).single()
+    if (profile?.is_active === false) {
+      return json({ error: 'Account has been deactivated' }, 403)
+    }
     const callerRole = profile?.role || 'student'
+
+    async function enforceRateLimit(actionKey: string, limit: number, windowSeconds: number): Promise<boolean> {
+      try {
+        const { data: allowed, error: rpcErr } = await adminClient.rpc('check_api_rate_limit', {
+          p_bucket: `edge:${actionKey}:${caller.id}`,
+          p_limit: limit,
+          p_window_seconds: windowSeconds
+        })
+        if (!rpcErr && typeof allowed === 'boolean') return allowed
+      } catch (_) {
+        // Fallback to activity_log atomic insert-then-rank check if RPC not yet migrated
+      }
+
+      const sinceIso = new Date(Date.now() - windowSeconds * 1000).toISOString()
+      const { data: insertedRow, error: insErr } = await adminClient
+        .from('activity_log')
+        .insert({
+          user_id: caller.id,
+          action: `RL_${actionKey.toUpperCase()}`,
+          entity_type: 'rate_limit',
+          entity_name: actionKey
+        })
+        .select('id')
+        .single()
+      if (insErr || !insertedRow?.id) return false
+
+      const { data: rows } = await adminClient
+        .from('activity_log')
+        .select('id')
+        .eq('user_id', caller.id)
+        .eq('action', `RL_${actionKey.toUpperCase()}`)
+        .gte('created_at', sinceIso)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(limit + 1)
+
+      const rank = (rows || []).findIndex((r: { id: string }) => r.id === insertedRow.id)
+      if (rank === -1 || rank >= limit) {
+        await adminClient.from('activity_log').delete().eq('id', insertedRow.id)
+        return false
+      }
+      return true
+    }
+
+    async function resolveVerifiedRecipientEmail(targetId: string): Promise<string | null> {
+      if (callerRole !== 'manager' && targetId === caller.id) {
+        const verified = (caller.email || '').trim().toLowerCase()
+        return isValidEmail(verified) ? verified : null
+      }
+      const { data: authUserRes } = await adminClient.auth.admin.getUserById(targetId)
+      const verified = (authUserRes?.user?.email || '').trim().toLowerCase()
+      return isValidEmail(verified) ? verified : null
+    }
 
     if (!action) return json({ error: 'Missing action' }, 400)
     if (!['create_student', 'invite_user', 'send_promotional_email', 'cleanup_activity'].includes(action) && !studentId) return json({ error: 'Missing studentId' }, 400)
@@ -62,6 +118,21 @@ Deno.serve(async req => {
     const strictActions = ['create_student', 'get_student_detail', 'change_password', 'change_email', 'send_reset_email', 'delete_account', 'deactivate', 'reactivate', 'send_promotional_email', 'cleanup_activity']
     if (strictActions.includes(action) && callerRole !== 'manager') {
       return json({ error: 'Forbidden: managers only' }, 403)
+    }
+
+    // Guardrail: prevent destructive/credential changes against self or other managers
+    if (['change_password', 'change_email', 'send_reset_email', 'deactivate', 'delete_account'].includes(action)) {
+      if (studentId === caller.id) {
+        return json({ error: 'Cannot perform this action on your own manager account' }, 400)
+      }
+      const { data: targetProfile } = await adminClient
+        .from('profiles')
+        .select('role')
+        .eq('id', studentId)
+        .maybeSingle()
+      if (targetProfile?.role === 'manager') {
+        return json({ error: 'Cannot modify another manager account via student actions' }, 403)
+      }
     }
 
     let result
@@ -250,32 +321,48 @@ Deno.serve(async req => {
       }
 
       case 'invite_user': {
-        const inviteEmail = data?.email
-        let inviteRole = data?.role || 'student'
+        const rawEmail = typeof data?.email === 'string' ? data.email.trim().toLowerCase() : ''
+        if (!isValidEmail(rawEmail)) return json({ error: 'A valid email address is required' }, 400)
+
+        let inviteRole = data?.role === 'manager' ? 'manager' : 'student'
         if (callerRole !== 'manager') {
           inviteRole = 'student' // Only managers can invite other managers
+          const allowed = await enforceRateLimit('invite_user', 5, 24 * 60 * 60)
+          if (!allowed) {
+            return json({ error: 'Invitation limit reached (max 5 per 24 hours)' }, 429)
+          }
         }
-        if (!inviteEmail) return json({ error: 'Email is required' }, 400)
 
-        result = await adminClient.auth.admin.inviteUserByEmail(inviteEmail, { data: { role: inviteRole } })
-        
+        result = await adminClient.auth.admin.inviteUserByEmail(rawEmail, { data: { role: inviteRole } })
+
         // Ensure profile is created immediately to avoid login bugs, though auth trigger handles this
         if (!result.error && result.data?.user) {
           await adminClient.from('profiles').upsert({
             id: result.data.user.id,
-            email: inviteEmail,
+            email: rawEmail,
             role: inviteRole,
             full_name: '',
             is_active: true
           }, { onConflict: 'id' })
+          await adminClient.from('activity_log').insert({
+            user_id: caller.id,
+            action: 'INVITE_USER',
+            entity_type: 'invitation',
+            entity_name: rawEmail
+          })
         }
         break
       }
 
       case 'send_welcome_email': {
         if (studentId !== caller.id && callerRole !== 'manager') return json({ error: 'Forbidden' }, 403)
-        const { data: studentProfile } = await adminClient.from('profiles').select('email, full_name').eq('id', studentId).single()
-        if (!studentProfile?.email) return json({ error: 'Student email not found' }, 404)
+        if (callerRole !== 'manager') {
+          const allowed = await enforceRateLimit('send_welcome_email', 3, 24 * 60 * 60)
+          if (!allowed) return json({ error: 'Rate limit exceeded for welcome emails' }, 429)
+        }
+        const recipientEmail = await resolveVerifiedRecipientEmail(studentId)
+        if (!recipientEmail) return json({ error: 'Verified student email not found' }, 404)
+        const { data: studentProfile } = await adminClient.from('profiles').select('full_name').eq('id', studentId).maybeSingle()
         
         const brevoKey = Deno.env.get('BREVO_API_KEY')
         if (!brevoKey) {
@@ -292,7 +379,7 @@ Deno.serve(async req => {
           },
           body: JSON.stringify({
             sender: { name: 'Axon', email: Deno.env.get('BREVO_SENDER_EMAIL') || 'noreply@axon-app.com' },
-            to: [{ email: studentProfile.email, name: studentProfile.full_name || 'Student' }],
+            to: [{ email: recipientEmail, name: studentProfile?.full_name || 'Student' }],
             subject: 'Welcome to Axon!',
             htmlContent: `
 <!DOCTYPE html>
@@ -337,7 +424,7 @@ Deno.serve(async req => {
           <img src="https://axon-com.vercel.app/icons/logo.png" alt="Axon" class="logo">
           <div class="gmail-blend-screen">
             <div class="gmail-blend-difference">
-              <h1 data-ogsc="color: #ffffff;"><span style="color: #ffffff !important;">Welcome to Axon, ${escapeHtml(studentProfile.full_name || 'Student')}!</span></h1>
+              <h1 data-ogsc="color: #ffffff;"><span style="color: #ffffff !important;">Welcome to Axon, ${escapeHtml(studentProfile?.full_name || 'Student')}!</span></h1>
               <p data-ogsc="color: #94a3b8;">We are absolutely thrilled to have you here. Your academic life is about to get a lot more organized and productive.</p>
               <p data-ogsc="color: #94a3b8;">Dive right in and start exploring!</p>
               <a href="https://axon-com.vercel.app/login" class="btn"><span data-ogsc="color: #ffffff;" style="color: #ffffff !important;">Go to Dashboard</span></a>
@@ -371,8 +458,13 @@ Deno.serve(async req => {
 
       case 'send_login_email': {
         if (studentId !== caller.id && callerRole !== 'manager') return json({ error: 'Forbidden' }, 403)
-        const { data: studentProfile } = await adminClient.from('profiles').select('email, full_name').eq('id', studentId).single()
-        if (!studentProfile?.email) return json({ error: 'Student email not found' }, 404)
+        if (callerRole !== 'manager') {
+          const allowed = await enforceRateLimit('send_login_email', 10, 24 * 60 * 60)
+          if (!allowed) return json({ error: 'Rate limit exceeded for login alert emails' }, 429)
+        }
+        const recipientEmail = await resolveVerifiedRecipientEmail(studentId)
+        if (!recipientEmail) return json({ error: 'Verified student email not found' }, 404)
+        const { data: studentProfile } = await adminClient.from('profiles').select('full_name').eq('id', studentId).maybeSingle()
         
         const brevoKey = Deno.env.get('BREVO_API_KEY')
         if (!brevoKey) {
@@ -389,7 +481,7 @@ Deno.serve(async req => {
           },
           body: JSON.stringify({
             sender: { name: 'Axon', email: Deno.env.get('BREVO_SENDER_EMAIL') || 'noreply@axon-app.com' },
-            to: [{ email: studentProfile.email, name: studentProfile.full_name || 'Student' }],
+            to: [{ email: recipientEmail, name: studentProfile?.full_name || 'Student' }],
             subject: 'New Login Alert - Axon',
             htmlContent: `
 <!DOCTYPE html>
@@ -434,7 +526,7 @@ Deno.serve(async req => {
           <div class="gmail-blend-screen">
             <div class="gmail-blend-difference">
               <h1 data-ogsc="color: #ffffff;"><span style="color: #ffffff !important;">New Login Alert</span></h1>
-              <p data-ogsc="color: #94a3b8;">Hi ${escapeHtml(studentProfile.full_name || 'Student')},</p>
+              <p data-ogsc="color: #94a3b8;">Hi ${escapeHtml(studentProfile?.full_name || 'Student')},</p>
               <p data-ogsc="color: #94a3b8;">We detected a new login to your Axon account. If this was you, no further action is needed.</p>
               <p data-ogsc="color: #94a3b8;">If you did not authorize this login, please reset your password immediately or contact your administrator.</p>
             </div>
@@ -748,8 +840,13 @@ Deno.serve(async req => {
 
       case 'send_academic_digest': {
         if (studentId !== caller.id && callerRole !== 'manager') return json({ error: 'Forbidden' }, 403)
-        const { data: studentProfile } = await adminClient.from('profiles').select('email, full_name, university, course').eq('id', studentId).single()
-        if (!studentProfile?.email) return json({ error: 'Student email not found' }, 404)
+        if (callerRole !== 'manager') {
+          const allowed = await enforceRateLimit('send_academic_digest', 5, 24 * 60 * 60)
+          if (!allowed) return json({ error: 'Rate limit exceeded for academic digest emails (max 5 per 24 hours)' }, 429)
+        }
+        const recipientEmail = await resolveVerifiedRecipientEmail(studentId)
+        if (!recipientEmail) return json({ error: 'Verified student email not found' }, 404)
+        const { data: studentProfile } = await adminClient.from('profiles').select('full_name, university, course').eq('id', studentId).maybeSingle()
         
         const brevoKey = Deno.env.get('BREVO_API_KEY')
         if (!brevoKey) {
@@ -812,10 +909,10 @@ Deno.serve(async req => {
         }
 
         const htmlContent = buildAcademicDigestHtml({
-          fullName: studentProfile.full_name || 'Student',
-          email: studentProfile.email,
-          university: studentProfile.university,
-          course: studentProfile.course,
+          fullName: studentProfile?.full_name || 'Student',
+          email: recipientEmail,
+          university: studentProfile?.university,
+          course: studentProfile?.course,
           includeClasses,
           classes: classesData,
           includeAssignments,
@@ -838,7 +935,7 @@ Deno.serve(async req => {
           },
           body: JSON.stringify({
             sender: { name: 'Axon', email: Deno.env.get('BREVO_SENDER_EMAIL') || 'noreply@axon-app.com' },
-            to: [{ email: studentProfile.email, name: studentProfile.full_name || 'Student' }],
+            to: [{ email: recipientEmail, name: studentProfile?.full_name || 'Student' }],
             subject: 'Your Axon Academic Digest',
             htmlContent: htmlContent
           })
@@ -866,9 +963,9 @@ Deno.serve(async req => {
         break
 
       case 'send_reset_email': {
-        const { data: studentProfile } = await adminClient.from('profiles').select('email').eq('id', studentId).single()
-        if (!studentProfile?.email) return json({ error: 'Student email not found' }, 404)
-        result = await adminClient.auth.resetPasswordForEmail(studentProfile.email)
+        const recipientEmail = await resolveVerifiedRecipientEmail(studentId)
+        if (!recipientEmail) return json({ error: 'Student email not found' }, 404)
+        result = await adminClient.auth.resetPasswordForEmail(recipientEmail)
         break
       }
 

@@ -294,7 +294,7 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 
 # AI Gateway (Groq & Vision Models)
-VITE_GROQ_API_KEY=gsk_your_groq_api_key
+GROQ_API_KEY=gsk_your_groq_api_key
 VITE_GROQ_MODEL=openai/gpt-oss-120b
 VITE_GROQ_VISION_MODEL=llama-3.2-90b-vision-preview
 

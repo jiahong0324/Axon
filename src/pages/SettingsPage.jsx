@@ -122,8 +122,7 @@ export default function SettingsPage() {
   async function updateEmail() {
     const { error } = await supabase.auth.updateUser({ email: security.email })
     if (!error && user) {
-      await supabase.from('profiles').update({ email: security.email }).eq('id', user.id)
-      logActivity('Changed email', 'settings', security.email, user.id, {
+      logActivity('Requested email change', 'settings', security.email, user.id, {
         new_email: security.email
       }).catch(() => {})
     }

@@ -22,30 +22,35 @@ drop policy if exists "Managers can update feedback." on public.feedback;
 drop policy if exists "Managers can delete feedback." on public.feedback;
 
 -- 4. Create RLS policies
--- Allow all users (authenticated students and guests) to submit feedback
+-- Allow users to submit feedback without spoofing another user's user_id or status
 create policy "Anyone can insert feedback."
-  on public.feedback for insert
-  with check (true);
+  on public.feedback for insert to anon, authenticated
+  with check (
+    coalesce(status, 'pending') = 'pending'
+    and (
+      (auth.uid() is null and user_id is null)
+      or (auth.uid() is not null and (user_id is null or user_id = auth.uid()))
+    )
+  );
 
 -- Allow students to view only their own feedback
 create policy "Users can view their own feedback."
-  on public.feedback for select
+  on public.feedback for select to authenticated
   using (auth.uid() = user_id);
 
--- Allow managers to view all student feedback
+-- Allow active managers to manage student feedback
 create policy "Managers can view all feedback."
-  on public.feedback for select
-  using (exists (select 1 from public.profiles where profiles.id = auth.uid() and profiles.role = 'manager'));
+  on public.feedback for select to authenticated
+  using (public.is_manager());
 
--- Allow managers to update status (pending / reviewed / resolved)
 create policy "Managers can update feedback."
-  on public.feedback for update
-  using (exists (select 1 from public.profiles where profiles.id = auth.uid() and profiles.role = 'manager'));
+  on public.feedback for update to authenticated
+  using (public.is_manager())
+  with check (public.is_manager());
 
--- Allow managers to delete feedback
 create policy "Managers can delete feedback."
-  on public.feedback for delete
-  using (exists (select 1 from public.profiles where profiles.id = auth.uid() and profiles.role = 'manager'));
+  on public.feedback for delete to authenticated
+  using (public.is_manager());
 
 -- 5. Set up Supabase Storage Bucket for feedback attachments (Optional if using Supabase Storage)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -68,6 +73,10 @@ create policy "Public Access for Feedback Images"
   using (bucket_id = 'feedback-images');
 
 drop policy if exists "Anyone can upload feedback images" on storage.objects;
-create policy "Anyone can upload feedback images"
-  on storage.objects for insert
-  with check (bucket_id = 'feedback-images');
+drop policy if exists "Authenticated users can upload own feedback images" on storage.objects;
+create policy "Authenticated users can upload own feedback images"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'feedback-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );

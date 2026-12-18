@@ -1,12 +1,12 @@
-import { createClient } from '@supabase/supabase-js'
 import webpush from 'web-push'
+import {
+  PUSH_REQUEST_TIMEOUT_MS,
+  authenticateActiveUser,
+  getServiceSupabase,
+  isValidPushEndpoint
+} from './_security.js'
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://wyvwflunwzdbluqrwyuz.supabase.co'
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
-
-const adminSupabase = createClient(supabaseUrl, supabaseKey, {
-  auth: { autoRefreshToken: false, persistSession: false }
-})
+const adminSupabase = getServiceSupabase()
 
 // Configure Web Push VAPID keys
 const vapidPublicKey = process.env.VITE_VAPID_PUBLIC_KEY || process.env.VAPID_PUBLIC_KEY
@@ -22,28 +22,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    const authHeader = req.headers.authorization || ''
-    const token = authHeader.replace(/^Bearer\s+/i, '')
-    if (!token) {
-      return res.status(401).json({ error: 'Missing authorization token' })
+    const auth = await authenticateActiveUser(adminSupabase, req, { requireManager: true })
+    if (auth.error) {
+      return res.status(auth.status).json({ error: auth.error })
     }
-
-    // Verify caller session
-    const { data: { user: caller }, error: authErr } = await adminSupabase.auth.getUser(token)
-    if (authErr || !caller) {
-      return res.status(401).json({ error: 'Unauthorized caller session' })
-    }
-
-    // Verify manager role
-    const { data: profile } = await adminSupabase
-      .from('profiles')
-      .select('role')
-      .eq('id', caller.id)
-      .maybeSingle()
-
-    if (profile?.role !== 'manager') {
-      return res.status(403).json({ error: 'Forbidden: manager privilege required' })
-    }
+    const caller = auth.user
 
     const {
       title,
@@ -121,18 +104,29 @@ export default async function handler(req, res) {
     // 2. Dispatch Web Push notifications if channel 'push' is enabled
     if (channels.push && vapidPublicKey && vapidPrivateKey) {
       try {
-        let query = adminSupabase.from('push_subscriptions').select('*')
-        
-        // Filter subscriptions based on audience target
-        if (target_type === 'individual' && Array.isArray(target_ids) && target_ids.length > 0) {
-          query = query.in('user_id', target_ids)
+        let subscriptions = []
+        let subError = null
+
+        if (target_type === 'individual') {
+          if (Array.isArray(target_ids) && target_ids.length > 0) {
+            const resSub = await adminSupabase
+              .from('push_subscriptions')
+              .select('*')
+              .in('user_id', target_ids)
+            subscriptions = resSub.data || []
+            subError = resSub.error
+          }
+        } else {
+          const resSub = await adminSupabase.from('push_subscriptions').select('*')
+          subscriptions = resSub.data || []
+          subError = resSub.error
         }
 
-        const { data: subscriptions, error: subError } = await query
-        if (!subError && subscriptions && subscriptions.length > 0) {
-          // Deduplicate subscriptions by user_id and deviceId/endpoint
+        if (!subError && subscriptions.length > 0) {
+          // Deduplicate subscriptions by user_id and deviceId/endpoint and reject non-allowlisted endpoints
           const deduped = new Map()
           for (const sub of subscriptions) {
+            if (!isValidPushEndpoint(sub.subscription?.endpoint)) continue
             const deviceId = sub.subscription?.deviceId || sub.endpoint || sub.id
             const key = `${sub.user_id}_${deviceId}`
             const existing = deduped.get(key)
@@ -160,7 +154,7 @@ export default async function handler(req, res) {
               await webpush.sendNotification(
                 sub.subscription,
                 pushPayload,
-                { TTL: 86400, urgency: 'high' }
+                { TTL: 86400, urgency: 'high', timeout: PUSH_REQUEST_TIMEOUT_MS }
               )
               pushStats.sent++
             } catch (err) {

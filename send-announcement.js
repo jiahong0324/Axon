@@ -1,8 +1,14 @@
 import { createClient } from '@supabase/supabase-js'
 import webpush from 'web-push'
+import { PUSH_REQUEST_TIMEOUT_MS, isValidPushEndpoint } from './api/_security.js'
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://wyvwflunwzdbluqrwyuz.supabase.co'
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind5dndmbHVud3pkYmx1cXJ3eXV6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMTIyNjYsImV4cCI6MjA5NDg4ODI2Nn0.veVnNd6P5S0Rnk1brPuGYlQ-sNL3LCBCxTMzdJEhkRM'
+const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+if (!supabaseUrl || !supabaseKey) {
+  console.error('Error: VITE_SUPABASE_URL (or SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY must be set in your environment.')
+  process.exit(1)
+}
 
 const supabase = createClient(supabaseUrl, supabaseKey)
 
@@ -49,8 +55,9 @@ async function sendAnnouncement() {
   let successCount = 0
   let failureCount = 0
 
-  const pushPromises = subscriptions.map(sub => {
-    return webpush.sendNotification(sub.subscription, payload)
+  const validSubscriptions = subscriptions.filter(sub => isValidPushEndpoint(sub.subscription?.endpoint))
+  const pushPromises = validSubscriptions.map(sub => {
+    return webpush.sendNotification(sub.subscription, payload, { timeout: PUSH_REQUEST_TIMEOUT_MS })
       .then(() => {
         successCount++
       })

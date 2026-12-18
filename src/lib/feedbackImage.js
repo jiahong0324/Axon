@@ -100,9 +100,15 @@ export async function processFeedbackImage(file, maxDimension = 1600, quality = 
 export async function uploadFeedbackImage(processedImage, userId) {
   if (!processedImage) return null
 
+  // Storage bucket uploads are restricted to authenticated users under their own userId prefix.
+  // Guest submissions safely use the compressed inline dataUrl fallback.
+  if (!userId) {
+    return processedImage.dataUrl
+  }
+
   try {
     const fileExt = processedImage.mimeType === 'image/png' ? 'png' : 'jpg'
-    const fileName = `feedback_${userId || 'anon'}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${fileExt}`
+    const fileName = `${userId}/feedback_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${fileExt}`
 
     const { error: uploadError } = await supabase.storage
       .from('feedback-images')

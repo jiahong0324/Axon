@@ -1,29 +1,26 @@
-import { createClient } from '@supabase/supabase-js'
+import {
+  authenticateActiveUser,
+  checkPersistentRateLimit,
+  getServiceSupabase
+} from './_security.js'
 
 const CHAT_MODEL = 'openai/gpt-oss-120b'
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://wyvwflunwzdbluqrwyuz.supabase.co'
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
-const authSupabase = createClient(supabaseUrl, supabaseKey, {
-  auth: { autoRefreshToken: false, persistSession: false }
-})
+const authSupabase = getServiceSupabase()
 
-const rateLimitStore = new Map()
-const RATE_LIMIT_WINDOW_MS = 60 * 1000
 const MAX_PROMPT_CHARS = 20000
+const MAX_STUDENT_CONTEXT_CHARS = 35000
+const MAX_MANAGER_CONTEXT_CHARS = 120000
 const MAX_BASE64_IMAGE_CHARS = 14 * 1024 * 1024
 const MAX_BASE64_AUDIO_CHARS = 20 * 1024 * 1024
 
-function checkRateLimit(userId, limit = 30) {
-  const now = Date.now()
-  const entry = rateLimitStore.get(userId)
-  if (!entry || now > entry.resetAt) {
-    rateLimitStore.set(userId, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
-    return true
-  }
-  if (entry.count >= limit) return false
-  entry.count += 1
-  return true
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'])
+const ALLOWED_AUDIO_MIMES = new Set(['audio/webm', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/ogg'])
+
+function sanitizeMimeType(raw, allowedSet, fallback) {
+  if (typeof raw !== 'string') return fallback
+  const base = raw.split(';')[0].trim().toLowerCase()
+  return allowedSet.has(base) ? base : fallback
 }
 
 async function sendDatadogLog(metrics) {
@@ -57,30 +54,21 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  // Authenticate caller via Supabase JWT
-  const authHeader = req.headers.authorization || ''
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
-  if (!token) {
-    return res.status(401).json({ error: 'Unauthorized: sign in to use Axon AI' })
+  // Authenticate caller via Supabase JWT & verify active profile
+  const auth = await authenticateActiveUser(authSupabase, req)
+  if (auth.error) {
+    return res.status(auth.status).json({ error: auth.error })
   }
 
-  const { data: { user: caller }, error: authErr } = await authSupabase.auth.getUser(token)
-  if (authErr || !caller) {
-    return res.status(401).json({ error: 'Unauthorized: invalid or expired session' })
-  }
-
-  const { data: callerProfile } = await authSupabase
-    .from('profiles')
-    .select('role, is_active')
-    .eq('id', caller.id)
-    .maybeSingle()
-
-  if (callerProfile?.is_active === false) {
-    return res.status(403).json({ error: 'Account has been deactivated' })
-  }
-
-  const callerRole = callerProfile?.role || 'student'
-  if (!checkRateLimit(caller.id, callerRole === 'manager' ? 60 : 30)) {
+  const caller = auth.user
+  const callerRole = auth.role
+  const allowed = await checkPersistentRateLimit(
+    authSupabase,
+    `ai:${caller.id}`,
+    callerRole === 'manager' ? 60 : 30,
+    60
+  )
+  if (!allowed) {
     return res.status(429).json({ error: 'Too many AI requests. Please wait a minute and try again.' })
   }
 
@@ -96,8 +84,22 @@ export default async function handler(req, res) {
 
   try {
     const { mode, prompt, systemContext, base64Image, mimeType, history = [] } = req.body || {}
-    if (typeof prompt === 'string' && prompt.length > MAX_PROMPT_CHARS) {
-      return res.status(400).json({ error: 'Prompt is too long' })
+    if (mode !== 'diagnostic' && mode !== 'audio') {
+      if (typeof prompt !== 'string' || !prompt.trim()) {
+        return res.status(400).json({ error: 'A valid prompt string is required' })
+      }
+      if (prompt.length > MAX_PROMPT_CHARS) {
+        return res.status(400).json({ error: 'Prompt is too long' })
+      }
+    }
+    if (systemContext !== undefined && systemContext !== null) {
+      if (typeof systemContext !== 'string') {
+        return res.status(400).json({ error: 'Invalid systemContext format' })
+      }
+      const maxContextChars = callerRole === 'manager' ? MAX_MANAGER_CONTEXT_CHARS : MAX_STUDENT_CONTEXT_CHARS
+      if (systemContext.length > maxContextChars) {
+        return res.status(400).json({ error: 'Context payload is too large' })
+      }
     }
     if (typeof base64Image === 'string' && base64Image.length > MAX_BASE64_IMAGE_CHARS) {
       return res.status(413).json({ error: 'Image payload too large' })
@@ -105,8 +107,8 @@ export default async function handler(req, res) {
     if (typeof req.body?.base64Audio === 'string' && req.body.base64Audio.length > MAX_BASE64_AUDIO_CHARS) {
       return res.status(413).json({ error: 'Audio payload too large' })
     }
-    const safeMimeType = mimeType || 'image/jpeg'
-    const cleanBase64 = base64Image ? base64Image.replace(/\s+/g, '') : ''
+    const safeMimeType = sanitizeMimeType(mimeType, ALLOWED_IMAGE_MIMES, 'image/jpeg')
+    const cleanBase64 = typeof base64Image === 'string' ? base64Image.replace(/\s+/g, '') : ''
 
     if (mode === 'diagnostic') {
       if (callerRole !== 'manager') {
@@ -170,19 +172,20 @@ export default async function handler(req, res) {
       if (!apiKey) {
         return res.status(500).json({ error: 'Missing GROQ_API_KEY environment variable for audio' })
       }
-      const { base64Audio, mimeType = 'audio/webm' } = req.body || {}
-      if (!base64Audio) {
+      const { base64Audio } = req.body || {}
+      const audioMimeType = sanitizeMimeType(req.body?.mimeType, ALLOWED_AUDIO_MIMES, 'audio/webm')
+      if (typeof base64Audio !== 'string' || !base64Audio) {
         return res.status(400).json({ error: 'Missing audio data' })
       }
       
       const buffer = Buffer.from(base64Audio.replace(/\s+/g, ''), 'base64')
       let ext = 'webm'
-      if (mimeType.includes('mp4') || mimeType.includes('m4a')) ext = 'm4a'
-      else if (mimeType.includes('wav')) ext = 'wav'
-      else if (mimeType.includes('ogg')) ext = 'ogg'
-      else if (mimeType.includes('mp3')) ext = 'mp3'
+      if (audioMimeType.includes('mp4') || audioMimeType.includes('m4a')) ext = 'm4a'
+      else if (audioMimeType.includes('wav')) ext = 'wav'
+      else if (audioMimeType.includes('ogg')) ext = 'ogg'
+      else if (audioMimeType.includes('mp3') || audioMimeType.includes('mpeg')) ext = 'mp3'
 
-      const fileBlob = new Blob([buffer], { type: mimeType })
+      const fileBlob = new Blob([buffer], { type: audioMimeType })
       
       const makeAudioRequest = async (modelName, endpoint = 'translations') => {
         const formData = new FormData()
@@ -282,9 +285,12 @@ export default async function handler(req, res) {
               }
             }
 
-            const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`, {
+            const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': geminiKey
+              },
               body: JSON.stringify(body)
             })
 
@@ -484,7 +490,7 @@ export default async function handler(req, res) {
         status: 'error',
         error: summaryError
       })
-      return res.status(500).json({ error: 'AI_RATE_LIMIT_OR_BUSY', message: summaryError })
+      return res.status(500).json({ error: 'AI_RATE_LIMIT_OR_BUSY', message: 'Vision service is temporarily unavailable. Please try again shortly.' })
     } else {
       let lastError = 'All AI providers exhausted'
       let lastStatus = 500
@@ -587,9 +593,12 @@ export default async function handler(req, res) {
               parts: [{ text: geminiContext }]
             }
 
-            const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiFallbackKey}`, {
+            const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': geminiFallbackKey
+              },
               body: JSON.stringify(geminiBody)
             })
 
@@ -609,7 +618,7 @@ export default async function handler(req, res) {
                   prompt_length: prompt?.length || 0,
                   completion_length: cleanContent.length
                 })
-                return res.status(200).json({ content: cleanContent, provider: 'gemini', model: modelName, fallback: true, errors: lastErrorDetails })
+                return res.status(200).json({ content: cleanContent, provider: 'gemini', model: modelName, fallback: true })
               }
             } else {
               const gErr = gData.error?.message || `HTTP ${geminiRes.status}`
@@ -675,7 +684,7 @@ export default async function handler(req, res) {
                   prompt_length: prompt?.length || 0,
                   completion_length: content.length
                 })
-                return res.status(200).json({ content, provider: 'openrouter', model: modelName, fallback: true, errors: lastErrorDetails })
+                return res.status(200).json({ content, provider: 'openrouter', model: modelName, fallback: true })
               }
             } else {
               const oErr = data.error?.message || `HTTP ${openrouterRes.status}`
@@ -730,7 +739,7 @@ export default async function handler(req, res) {
                 prompt_length: prompt?.length || 0,
                 completion_length: cleanContent.length
               })
-              return res.status(200).json({ content: cleanContent, provider: 'cloudflare', model: modelName, fallback: true, errors: lastErrorDetails })
+              return res.status(200).json({ content: cleanContent, provider: 'cloudflare', model: modelName, fallback: true })
             } else {
               const cfErr = data.errors?.[0]?.message || `HTTP ${resCf.status}`
               lastErrorDetails.push(`Cloudflare (${modelName}): ${cfErr}`)
@@ -749,7 +758,7 @@ export default async function handler(req, res) {
         status: 'error',
         error: summaryError
       })
-      return res.status(lastStatus || 500).json({ error: `AI is temporarily unavailable: ${summaryError}` })
+      return res.status(lastStatus || 500).json({ error: 'AI is temporarily unavailable. Please try again shortly.' })
     }
   } catch (error) {
     await sendDatadogLog({

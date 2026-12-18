@@ -1,12 +1,14 @@
-import { createClient } from '@supabase/supabase-js'
 import webpush from 'web-push'
+import {
+  MAX_PUSH_SUBSCRIPTIONS_PER_USER,
+  PUSH_REQUEST_TIMEOUT_MS,
+  authenticateActiveUser,
+  checkPersistentRateLimit,
+  getServiceSupabase,
+  isValidPushEndpoint
+} from './_security.js'
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
-
-const supabase = createClient(supabaseUrl, supabaseKey, {
-  auth: { autoRefreshToken: false, persistSession: false }
-})
+const supabase = getServiceSupabase()
 
 // Configure VAPID keys
 const vapidPublicKey = process.env.VITE_VAPID_PUBLIC_KEY || process.env.VAPID_PUBLIC_KEY
@@ -25,18 +27,16 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const authHeader = req.headers.authorization || ''
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim()
-  if (!token) {
-    return res.status(401).json({ error: 'Missing authorization token' })
+  const auth = await authenticateActiveUser(supabase, req)
+  if (auth.error) {
+    return res.status(auth.status).json({ error: auth.error })
   }
 
-  const { data: { user: caller }, error: authErr } = await supabase.auth.getUser(token)
-  if (authErr || !caller) {
-    return res.status(401).json({ error: 'Unauthorized caller session' })
+  const userId = auth.user.id
+  const allowed = await checkPersistentRateLimit(supabase, `test_push:${userId}`, 5, 60 * 10)
+  if (!allowed) {
+    return res.status(429).json({ error: 'Too many test push requests. Please wait a few minutes.' })
   }
-
-  const userId = caller.id
 
   if (!vapidPublicKey || !vapidPrivateKey) {
     return res.status(500).json({ error: 'VAPID keys not configured on server' })
@@ -47,17 +47,23 @@ export default async function handler(req, res) {
       .from('push_subscriptions')
       .select('*')
       .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+      .limit(MAX_PUSH_SUBSCRIPTIONS_PER_USER)
 
     if (error) {
       console.error('Supabase error fetching subscriptions:', error)
-      return res.status(500).json({ error: error.message })
+      return res.status(500).json({ error: 'Failed to load push subscriptions' })
     }
 
-    if (!subscriptions || subscriptions.length === 0) {
-      return res.status(404).json({ error: 'No active push subscriptions found for this user.' })
+    const validSubscriptions = (subscriptions || []).filter(sub =>
+      isValidPushEndpoint(sub.subscription?.endpoint)
+    )
+
+    if (validSubscriptions.length === 0) {
+      return res.status(404).json({ error: 'No active valid push subscriptions found for this user.' })
     }
 
-    const pushPromises = subscriptions.map(sub => {
+    const pushPromises = validSubscriptions.map(sub => {
       return webpush.sendNotification(
         sub.subscription,
         JSON.stringify({
@@ -66,7 +72,7 @@ export default async function handler(req, res) {
           url: '/settings',
           id: `test_${Date.now()}`
         }),
-        { TTL: 86400, urgency: 'high' }
+        { TTL: 86400, urgency: 'high', timeout: PUSH_REQUEST_TIMEOUT_MS }
       ).catch(async (err) => {
         console.error(`Failed to send test push to subscription ${sub.id}:`, err)
         if (err.statusCode === 410 || err.statusCode === 404) {
@@ -76,9 +82,9 @@ export default async function handler(req, res) {
     })
 
     await Promise.all(pushPromises)
-    return res.status(200).json({ success: true, message: `Test push sent to ${subscriptions.length} subscription(s).` })
+    return res.status(200).json({ success: true, message: `Test push sent to ${validSubscriptions.length} subscription(s).` })
   } catch (error) {
     console.error('Test push failed:', error)
-    return res.status(500).json({ error: error.message })
+    return res.status(500).json({ error: 'Failed to send test notification' })
   }
 }
