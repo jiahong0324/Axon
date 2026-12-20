@@ -480,7 +480,7 @@ export default function AIHelperPage({ role = 'student' }) {
                   requestAnimationFrame(() => textareaRef.current?.focus())
                 }
               } catch (err) {
-                alert(t('ai.voiceError') || 'Could not transcribe voice.')
+                showToast(t('ai.voiceError') || 'Could not transcribe voice.', 'error')
               } finally {
                 setIsTranscribing(false)
               }
@@ -497,7 +497,7 @@ export default function AIHelperPage({ role = 'student' }) {
       mediaRecorder.start()
       setIsRecording(true)
     } catch (err) {
-      alert(t('ai.voiceError') || 'Microphone access denied or unavailable.')
+      showToast(t('ai.voiceError') || 'Microphone access denied or unavailable.', 'error')
     }
   }
 

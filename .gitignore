@@ -7,3 +7,7 @@ dist
 
 .vercel
 .env*
+supabase/.temp/
+.codex-push-clone
+Axon_Promo_45s.mp4
+promo/

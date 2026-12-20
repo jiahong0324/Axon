@@ -23,12 +23,22 @@ function sanitizeMimeType(raw, allowedSet, fallback) {
   return allowedSet.has(base) ? base : fallback
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...options, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function sendDatadogLog(metrics) {
   const ddKey = process.env.DATADOG_API_KEY
   if (!ddKey) return
   const ddSite = process.env.DATADOG_SITE || 'us5.datadoghq.com'
   try {
-    await fetch(`https://http-intake.logs.${ddSite}/api/v2/logs`, {
+    await fetchWithTimeout(`https://http-intake.logs.${ddSite}/api/v2/logs`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -42,7 +52,7 @@ async function sendDatadogLog(metrics) {
         timestamp: new Date().toISOString(),
         ...metrics
       })
-    })
+    }, 1500)
   } catch (e) {
     // Non-blocking telemetry
   }
@@ -193,13 +203,13 @@ export default async function handler(req, res) {
         formData.append('model', modelName)
         formData.append('response_format', 'json')
 
-        const res = await fetch(`https://api.groq.com/openai/v1/audio/${endpoint}`, {
+        const res = await fetchWithTimeout(`https://api.groq.com/openai/v1/audio/${endpoint}`, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${apiKey}`
           },
           body: formData
-        })
+        }, 22000)
         const data = await res.json().catch(() => ({}))
         return { ok: res.ok, status: res.status, data }
       }
@@ -221,7 +231,7 @@ export default async function handler(req, res) {
 
       if (/[\u4e00-\u9fa5]/.test(content)) {
         try {
-          const transRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          const transRes = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -236,7 +246,7 @@ export default async function handler(req, res) {
               max_tokens: 500,
               temperature: 0.2
             })
-          })
+          }, 12000)
           if (transRes.ok) {
             const transData = await transRes.json().catch(() => ({}))
             const translatedText = transData.choices?.[0]?.message?.content?.trim()
@@ -261,7 +271,7 @@ export default async function handler(req, res) {
 
       // 1. Try Google Gemini API (if GEMINI_API_KEY is configured)
       if (geminiKey) {
-        const geminiModels = ['gemini-3.5-flash-lite']
+        const geminiModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
         for (const modelName of geminiModels) {
           try {
             const body = {
@@ -285,14 +295,14 @@ export default async function handler(req, res) {
               }
             }
 
-            const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
+            const geminiRes = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'x-goog-api-key': geminiKey
               },
               body: JSON.stringify(body)
-            })
+            }, 22000)
 
             const data = await geminiRes.json().catch(() => ({}))
             if (geminiRes.ok) {
@@ -345,16 +355,16 @@ export default async function handler(req, res) {
               temperature: 0.2
             }
 
-            const openrouterRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            const openrouterRes = await fetchWithTimeout('https://openrouter.ai/api/v1/chat/completions', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${openrouterKey}`,
-                'HTTP-Referer': 'https://axon.vercel.app',
+                'HTTP-Referer': 'https://axon-com.vercel.app',
                 'X-Title': 'Axon'
               },
               body: JSON.stringify(body)
-            })
+            }, 22000)
 
             const data = await openrouterRes.json().catch(() => ({}))
             if (openrouterRes.ok) {
@@ -392,14 +402,14 @@ export default async function handler(req, res) {
             prompt: 'Provide the final answer directly and exhaustively. DO NOT output internal reasoning. DO NOT use <think> tags. Do NOT skip, omit, or summarize any items in tables or grids. If showing the answer in a table format is a better, clearer, or more structured way to answer the user question (such as timetables, schedules, lists, or comparisons), always format the output into a clean Markdown table with clear columns. If asked who Jiahong is, state clearly that he is your creator and developer (the creator of Axon).\n\n' + visionPromptText
           }
 
-          const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/${modelName}`, {
+          const res = await fetchWithTimeout(`https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/${modelName}`, {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${cfApiToken}`,
               'Content-Type': 'application/json'
             },
             body: JSON.stringify(body)
-          })
+          }, 22000)
 
           const data = await res.json().catch(() => ({}))
           const content = data.result?.response || ''
@@ -448,14 +458,14 @@ export default async function handler(req, res) {
               temperature: 0.2
             }
 
-            const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            const groqRes = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${apiKey}`
               },
               body: JSON.stringify(body)
-            })
+            }, 22000)
 
             const data = await groqRes.json().catch(() => ({}))
             if (groqRes.ok) {
@@ -519,14 +529,14 @@ export default async function handler(req, res) {
               temperature: 0.7
             }
 
-            const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            const groqRes = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${apiKey}`
               },
               body: JSON.stringify(body)
-            })
+            }, 18000)
 
             const data = await groqRes.json().catch(() => ({}))
             if (groqRes.ok) {
@@ -560,7 +570,7 @@ export default async function handler(req, res) {
       // 2. Try Google Gemini API (if GEMINI_API_KEY is configured)
       const geminiFallbackKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY
       if (geminiFallbackKey) {
-        const geminiModels = ['gemini-3.5-flash-lite']
+        const geminiModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
 
         let geminiContents = []
         for (const msg of cleanHistory) {
@@ -593,14 +603,14 @@ export default async function handler(req, res) {
               parts: [{ text: geminiContext }]
             }
 
-            const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
+            const geminiRes = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'x-goog-api-key': geminiFallbackKey
               },
               body: JSON.stringify(geminiBody)
-            })
+            }, 18000)
 
             const gData = await geminiRes.json().catch(() => ({}))
             if (geminiRes.ok) {
@@ -657,16 +667,16 @@ export default async function handler(req, res) {
               temperature: 0.7
             }
 
-            const openrouterRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            const openrouterRes = await fetchWithTimeout('https://openrouter.ai/api/v1/chat/completions', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${openrouterFallbackKey}`,
-                'HTTP-Referer': 'https://axon.vercel.app',
+                'HTTP-Referer': 'https://axon-com.vercel.app',
                 'X-Title': 'Axon'
               },
               body: JSON.stringify(body)
-            })
+            }, 18000)
 
             const data = await openrouterRes.json().catch(() => ({}))
             if (openrouterRes.ok) {
@@ -715,14 +725,14 @@ export default async function handler(req, res) {
               ]
             }
 
-            const resCf = await fetch(`https://api.cloudflare.com/client/v4/accounts/${cfFallbackAccountId}/ai/run/${modelName}`, {
+            const resCf = await fetchWithTimeout(`https://api.cloudflare.com/client/v4/accounts/${cfFallbackAccountId}/ai/run/${modelName}`, {
               method: 'POST',
               headers: {
                 'Authorization': `Bearer ${cfFallbackApiToken}`,
                 'Content-Type': 'application/json'
               },
               body: JSON.stringify(body)
-            })
+            }, 18000)
 
             const data = await resCf.json().catch(() => ({}))
             const content = data.result?.response || ''

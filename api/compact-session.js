@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
+import { checkPersistentRateLimit } from './_security.js'
 
-const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://wyvwflunwzdbluqrwyuz.supabase.co'
+const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || serviceRoleKey
 
@@ -240,7 +241,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  if (!serviceRoleKey || !anonKey) {
+  if (!supabaseUrl || !serviceRoleKey || !anonKey) {
     return res.status(501).json({ error: 'Server compaction credentials not configured', needsClientFallback: true })
   }
 
@@ -271,6 +272,11 @@ export default async function handler(req, res) {
       .maybeSingle()
     if (callerProfile?.is_active === false) {
       return res.status(403).json({ error: 'Account has been deactivated' })
+    }
+
+    const allowed = await checkPersistentRateLimit(adminSupabase, `compact:${user.id}`, 10, 60 * 10)
+    if (!allowed) {
+      return res.status(429).json({ error: 'Too many session repair requests. Please try again later.' })
     }
 
     const currentRefreshToken = verified.session.refresh_token

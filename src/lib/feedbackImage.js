@@ -166,7 +166,9 @@ export async function submitFeedbackWithImage({
   if (email) payloadWithCol.email = email
   if (imageUrl) payloadWithCol.image_url = imageUrl
 
-  const { data, error } = await supabase.from('feedback').insert(payloadWithCol).select().single()
+  // Do not chain .select() here because anonymous/public visitors have INSERT-only
+  // RLS privileges on public.feedback and cannot SELECT newly inserted rows back.
+  const { error } = await supabase.from('feedback').insert(payloadWithCol)
 
   // If column image_url doesn't exist yet (Postgres code 42703), retry by appending to message
   if (error && (error.code === '42703' || error.message?.includes('image_url'))) {
@@ -183,18 +185,16 @@ export async function submitFeedbackWithImage({
     if (name) payloadFallback.name = name
     if (email) payloadFallback.email = email
 
-    const { data: retryData, error: retryError } = await supabase
+    const { error: retryError } = await supabase
       .from('feedback')
       .insert(payloadFallback)
-      .select()
-      .single()
 
     if (retryError) throw retryError
-    return { data: retryData, imageUrl }
+    return { data: null, imageUrl }
   }
 
   if (error) throw error
-  return { data, imageUrl }
+  return { data: null, imageUrl }
 }
 
 /**

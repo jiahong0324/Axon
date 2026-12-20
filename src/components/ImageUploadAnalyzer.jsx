@@ -83,7 +83,7 @@ Each object must have:
   "credit_hours": 3,
   "grade": "A+|A|A-|B+|B|B-|C+|C|F"
 }
-Ensure letter grades match TAR UMT standard grades (A+, A, A-, B+, B, B-, C+, C, F). Return ONLY valid JSON array.`
+Ensure letter grades match standard university grades (A+, A, A-, B+, B, B-, C+, C, C-, D+, D, F; including TAR UMT grading). Return ONLY valid JSON array.`
 
 const statusMessages = {
   timetable: [

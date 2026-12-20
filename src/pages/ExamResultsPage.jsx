@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { Suspense, lazy, useState, useEffect, useRef } from 'react'
 import { Plus, Trash2, Sparkles, Calculator, BookOpen, Award, Edit2, Check, RotateCcw, Percent } from 'lucide-react'
 import SEO from '../components/SEO'
 import { supabase } from '../lib/supabase'
@@ -6,7 +6,7 @@ import { useToast } from '../components/Toast'
 import { useConfirmDialog } from '../components/ConfirmModal'
 import { useLanguage } from '../components/LanguageProvider'
 import Modal from '../components/Modal'
-import ImageUploadAnalyzer from '../components/ImageUploadAnalyzer'
+const ImageUploadAnalyzer = lazy(() => import('../components/ImageUploadAnalyzer'))
 import { TARUMT_GRADES, getGradeFromMark, calculateSemesterGPA, calculateOverallCGPA, getAcademicStanding, getGradeBadgeStyle } from '../lib/tarumtGrading'
 import { logActivity } from '../lib/logActivity'
 import { METADATA_INLINE_LIMIT_BYTES, estimateMetadataBytes } from '../lib/sessionRepair'
@@ -1518,11 +1518,13 @@ export default function ExamResultsPage() {
         title="AI Import Exam Results Slip"
         maxWidth="max-w-lg"
       >
-        <ImageUploadAnalyzer
-          type="result"
-          onResult={handleAIResultImport}
-          onStepChange={setAnalyzerStep}
-        />
+        <Suspense fallback={<div className="py-12 text-center text-sm text-slate-400">Loading AI scanner...</div>}>
+          <ImageUploadAnalyzer
+            type="result"
+            onResult={handleAIResultImport}
+            onStepChange={setAnalyzerStep}
+          />
+        </Suspense>
       </Modal>
 
       {ConfirmDialog}

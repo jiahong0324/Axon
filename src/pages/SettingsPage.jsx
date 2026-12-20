@@ -2,8 +2,6 @@ import { Download, FileJson, LogOut, Mail, Save, ShieldAlert, Upload } from 'luc
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import SEO from '../components/SEO'
-import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
 import ToggleSwitch from '../components/ToggleSwitch'
 import { useConfirmDialog } from '../components/ConfirmModal'
 import { useTheme } from '../components/ThemeProvider'
@@ -169,6 +167,10 @@ export default function SettingsPage() {
         fetchNutritionData(user.id)
       ])
 
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable')
+      ])
       const doc = new jsPDF()
 
       // --- Title & Header ---

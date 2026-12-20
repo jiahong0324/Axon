@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { ThemeProvider } from './components/ThemeProvider'
 import { ToastProvider } from './components/Toast'
 import AuthEmailHandler from './components/AuthEmailHandler'
@@ -11,22 +11,22 @@ import { trackPageView } from './lib/telemetry'
 import { routeLoaders } from './lib/routePrefetch'
 import { lazyWithRetry } from './lib/chunkRecovery'
 
-import LoginPage from './pages/LoginPage'
-import RegisterPage from './pages/RegisterPage'
-import HomePage from './pages/HomePage'
-import TimetablePage from './pages/TimetablePage'
-import ExercisePage from './pages/ExercisePage'
-import AssignmentPage from './pages/AssignmentPage'
-import ExamPage from './pages/ExamPage'
-import ExamResultsPage from './pages/ExamResultsPage'
-import AIHelperPage from './pages/AIHelperPage'
-import RemindersPage from './pages/RemindersPage'
-import SettingsPage from './pages/SettingsPage'
-import TermsPage from './pages/TermsPage'
-import PrivacyPage from './pages/PrivacyPage'
-import OnboardingPage from './pages/OnboardingPage'
-import UpdatePasswordPage from './pages/UpdatePasswordPage'
-import AuthPage from './pages/AuthPage'
+const AuthPage = lazyWithRetry(routeLoaders['/login'])
+const OnboardingPage = lazyWithRetry(routeLoaders['/onboarding'])
+const UpdatePasswordPage = lazyWithRetry(routeLoaders['/update-password'])
+const TermsPage = lazyWithRetry(routeLoaders['/terms'])
+const PrivacyPage = lazyWithRetry(routeLoaders['/privacy'])
+const NotFoundPage = lazyWithRetry(routeLoaders['/not-found'])
+
+const HomePage = lazyWithRetry(routeLoaders['/home'])
+const TimetablePage = lazyWithRetry(routeLoaders['/timetable'])
+const ExercisePage = lazyWithRetry(routeLoaders['/exercise'])
+const AssignmentPage = lazyWithRetry(routeLoaders['/assignments'])
+const ExamPage = lazyWithRetry(routeLoaders['/exams'])
+const ExamResultsPage = lazyWithRetry(routeLoaders['/results'])
+const AIHelperPage = lazyWithRetry(routeLoaders['/ai-helper'])
+const RemindersPage = lazyWithRetry(routeLoaders['/reminders'])
+const SettingsPage = lazyWithRetry(routeLoaders['/settings'])
 
 const ManagerDashboard = lazyWithRetry(routeLoaders['/manager'])
 const ManagerStudentsPage = lazyWithRetry(routeLoaders['/manager/students'])
@@ -48,11 +48,12 @@ const LandingFAQ = lazyWithRetry(routeLoaders['/faq'])
 const LandingContact = lazyWithRetry(routeLoaders['/contact'])
 const LandingHelo = lazyWithRetry(routeLoaders['/helo'])
 
+const DEFERRED_SPLASH_PATHS = new Set(['/', '/home', '/timetable', '/exercise', '/health', '/manager'])
+
 function SplashController() {
   const location = useLocation()
   useEffect(() => {
-    const publicPaths = ['/login', '/register', '/onboarding', '/update-password', '/terms', '/privacy', '/forgot-password']
-    if (publicPaths.includes(location.pathname) || location.pathname.startsWith('/blog') || location.pathname.startsWith('/faq') || location.pathname.startsWith('/contact') || location.pathname.startsWith('/helo')) {
+    if (!DEFERRED_SPLASH_PATHS.has(location.pathname)) {
       window.hidePrerenderSplash?.()
     }
   }, [location.pathname])
@@ -79,8 +80,8 @@ export default function App() {
               <AuthEmailHandler />
               <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><LoadingSpinner size="lg" /></div>}>
                 <Routes>
-                  <Route path="/login" element={<LoginPage />} />
-                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/login" element={<AuthPage mode="login" />} />
+                  <Route path="/register" element={<AuthPage mode="register" />} />
                   <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
                   <Route path="/onboarding" element={<OnboardingPage />} />
                   <Route path="/update-password" element={<UpdatePasswordPage />} />
@@ -125,7 +126,7 @@ export default function App() {
                     <Route path="/manager/settings" element={<ManagerSettingsPage />} />
                   </Route>
 
-                  <Route path="*" element={<Navigate to="/home" />} />
+                  <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
             </BrowserRouter>

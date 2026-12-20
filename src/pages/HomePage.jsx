@@ -17,7 +17,7 @@ import { useLanguage } from '../components/LanguageProvider'
 import { readCache, writeCache } from '../lib/cache'
 import { compactSessionIfNeeded, isBadRequestError } from '../lib/sessionRepair'
 import SEO from '../components/SEO'
-import { NotificationBellButton } from '../components/NotificationCenter'
+import { NotificationBellButton } from '../components/NotificationTriggers'
 import { parseAnnouncement } from '../lib/announcements'
 import { registerPushSubscription } from '../lib/pushNotifications'
 import { getCurrentSession } from '../lib/authSession'
@@ -59,7 +59,7 @@ export default function HomePage() {
   )
 
   useEffect(() => { fetchDashboard() }, [])
-  useEffect(() => { if (localStorage.getItem('dailyTipEnabled') !== 'false') refreshTip() }, [])
+  useEffect(() => { if (localStorage.getItem('dailyTipEnabled') !== 'false') refreshTip({ force: false }) }, [])
   useEffect(() => {
     const handleUpdate = () => fetchDashboard()
     window.addEventListener('axon_announcements_updated', handleUpdate)
@@ -249,11 +249,33 @@ export default function HomePage() {
     }
   }
 
-  async function refreshTip() {
+  async function refreshTip(arg = {}) {
+    const force = arg?.force === true
+    const session = await getCurrentSession().catch(() => null)
+    const uid = session?.user?.id || user?.id || 'anon'
+    const aiLang = localStorage.getItem('aiLanguage') || 'English'
+    const tipCacheKey = `axon_daily_tip_${uid}_${getTodayStr()}_${aiLang}`
+
+    if (!force) {
+      try {
+        const cached = localStorage.getItem(tipCacheKey)
+        if (cached && cached.trim()) {
+          setTip(cached)
+          return
+        }
+      } catch {}
+    }
+
     setTipLoading(true)
     try {
       const context = await buildUserContext()
-      setTip(await askGroq("Based on this student's full schedule and data, give ONE specific, encouraging study tip for today in 2 sentences max.", context))
+      const generatedTip = await askGroq("Based on this student's full schedule and data, give ONE specific, encouraging study tip for today in 2 sentences max.", context)
+      setTip(generatedTip)
+      try {
+        if (generatedTip && generatedTip.trim()) {
+          localStorage.setItem(tipCacheKey, generatedTip)
+        }
+      } catch {}
     } catch {
       setTip('Review the nearest deadline first, then protect one focused study block for your hardest subject today.')
     } finally {
@@ -442,7 +464,7 @@ export default function HomePage() {
       <section className="ai-tip-card card border-l-4 border-l-purple-500 bg-[#1a1f35]">
         <div className="mb-4 flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <h2 className="flex items-center gap-2 text-lg font-semibold"><Flame className="h-5 w-5 text-orange-400" /> {t('home.aiTip')}</h2>
-          <button className="btn-ghost px-3 py-2" onClick={refreshTip}><RefreshCw className="h-4 w-4" /> {t('home.refresh')}</button>
+          <button className="btn-ghost px-3 py-2" onClick={() => refreshTip({ force: true })}><RefreshCw className="h-4 w-4" /> {t('home.refresh')}</button>
         </div>
         {tipLoading ? <div className="space-y-3"><div className="skeleton h-4 rounded-full" /><div className="skeleton h-4 w-4/5 rounded-full" /><div className="skeleton h-4 w-2/3 rounded-full" /></div> : <p className="text-base leading-relaxed" style={{ color: 'var(--text-secondary, #dbe4f0)' }}>{tip}</p>}
       </section>

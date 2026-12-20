@@ -230,7 +230,10 @@ export default function LandingHome() {
       })
       if (result.error && result.error.message.toLowerCase().includes('anonymous')) {
         const dummyEmail = `guest_${Date.now()}_${Math.random().toString(36).substring(2, 7)}@guest.local`
-        const dummyPassword = `GuestPassword123!`
+        const randomBytes = new Uint8Array(16)
+        crypto.getRandomValues(randomBytes)
+        const randomHex = Array.from(randomBytes, b => b.toString(16).padStart(2, '0')).join('')
+        const dummyPassword = `AxonG!${randomHex}`
         result = await supabase.auth.signUp({
           email: dummyEmail,
           password: dummyPassword,

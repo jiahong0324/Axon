@@ -37,11 +37,11 @@ export function initDatadogDeferred() {
           env: import.meta.env.MODE || 'production',
           version: '1.0.0',
           sessionSampleRate: 100,
-          sessionReplaySampleRate: 100,
+          sessionReplaySampleRate: 20,
           trackUserInteractions: true,
           trackResources: true,
           trackLongTasks: true,
-          defaultPrivacyLevel: 'mask-user-input',
+          defaultPrivacyLevel: 'mask',
         })
         datadogRum.startSessionReplayRecording()
         datadogRumInstance = datadogRum

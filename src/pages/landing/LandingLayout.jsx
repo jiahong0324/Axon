@@ -1,24 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { ChevronRight, Menu, Moon, X } from 'lucide-react'
-import { useTheme } from '../../components/ThemeProvider'
+import { ChevronRight, Menu, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import SplashLoading from '../../components/SplashLoading'
-
-function ThemeToggle() {
-  return (
-    <button
-      type="button"
-      disabled
-      className="inline-flex cursor-not-allowed items-center gap-1.5 text-sm font-semibold text-slate-400 opacity-75"
-      title="Light mode coming soon"
-      aria-label="Dark theme active (Light mode coming soon)"
-    >
-      <Moon className="h-4 w-4" />
-      <span>Dark</span>
-    </button>
-  )
-}
 
 function FooterGroup({ title, links, searchStr = '' }) {
   return (
@@ -38,7 +22,6 @@ function FooterGroup({ title, links, searchStr = '' }) {
 export default function LandingLayout() {
   const navigate = useNavigate()
   const location = useLocation()
-  const themeCtx = useTheme()
   const [hasSession, setHasSession] = useState(false)
   const [sessionLoading, setSessionLoading] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -131,7 +114,6 @@ export default function LandingLayout() {
           </div>
 
           <div className="hidden items-center gap-3 lg:flex">
-            <ThemeToggle theme={themeCtx.theme} setTheme={themeCtx.setTheme} />
             {hasSession ? (
               <Link to="/onboarding" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-theme-600 px-5 text-sm font-semibold text-white shadow-lg shadow-theme-600/20 transition hover:bg-theme-700">
                 Go to Dashboard
@@ -167,7 +149,6 @@ export default function LandingLayout() {
             ))}
             <div className="my-3 h-px bg-slate-200/50 dark:bg-white/10" />
             <div className="flex flex-wrap items-center gap-3">
-              <ThemeToggle theme={themeCtx.theme} setTheme={themeCtx.setTheme} />
               {hasSession ? (
                 <Link to="/onboarding" className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-2xl bg-theme-600 px-5 text-sm font-bold text-white shadow-lg shadow-theme-600/30 transition hover:bg-theme-700">
                   Go to Dashboard

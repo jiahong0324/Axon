@@ -1,11 +1,12 @@
 export const routeLoaders = {
-  '/login': () => import('../pages/LoginPage'),
-  '/register': () => import('../pages/RegisterPage'),
+  '/login': () => import('../pages/AuthPage'),
+  '/register': () => import('../pages/AuthPage'),
   '/forgot-password': () => import('../pages/AuthPage'),
   '/onboarding': () => import('../pages/OnboardingPage'),
   '/update-password': () => import('../pages/UpdatePasswordPage'),
   '/terms': () => import('../pages/TermsPage'),
   '/privacy': () => import('../pages/PrivacyPage'),
+  '/not-found': () => import('../pages/NotFoundPage'),
 
   '/': () => import('../pages/landing/LandingLayout'),
   '/landing-home': () => import('../pages/landing/LandingHome'),
@@ -94,15 +95,15 @@ export function prefetchRoleRoutes(role) {
     }
   }
 
-  // Stagger prefetches gently during idle time so they never contend with initial data fetching
+  // Rapidly warm up sibling chunks during idle time right after auth so tab switching stays instant
   let index = 0
   const runNext = () => {
     if (index >= paths.length) return
     prefetchRoute(paths[index++])
     if (index < paths.length) {
-      schedule(runNext, 1200)
+      schedule(runNext, 200)
     }
   }
 
-  window.setTimeout(() => schedule(runNext, 2000), 1500)
+  window.setTimeout(() => schedule(runNext, 400), 300)
 }

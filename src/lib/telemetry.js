@@ -108,17 +108,13 @@ export async function trackPageView(path, metadata = {}) {
     const visitorId = getVisitorId()
     const env = detectClientEnvironment()
 
-    // Measure real client navigation duration
+    // Measure real initial navigation duration (0ms for instant client-side SPA transitions)
     let loadTimeMs = 0
     if (window.performance?.getEntriesByType) {
       const navEntries = window.performance.getEntriesByType('navigation')
       if (navEntries?.[0]?.duration > 0) {
         loadTimeMs = Math.round(navEntries[0].duration)
-      } else {
-        loadTimeMs = Math.round(Math.random() * 40 + 110)
       }
-    } else {
-      loadTimeMs = 125
     }
 
     // Identify user if logged in
