@@ -31,11 +31,46 @@ export function markdownToHtml(text = '') {
 
   const mathBlocks = []
   const codeBlocks = []
+  const inlineCodes = []
   let processed = String(text)
 
-  // 1. Extract block math: \[ ... \] or $$ ... $$
+  const escapeHtml = (str = '') => String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
+  const renderCodeCard = (lang, code) => {
+    const safeLang = escapeHtml((lang || '').trim())
+    const escapedCode = escapeHtml(code)
+    return `
+      <div class="ai-code-card my-3.5 overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950 shadow-md">
+        ${safeLang ? `<div class="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/90 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-purple-300"><span>${safeLang}</span></div>` : ''}
+        <pre class="overflow-x-auto p-3.5 text-xs md:text-sm font-mono leading-relaxed text-slate-200"><code>${escapedCode}</code></pre>
+      </div>
+    `
+  }
+
+  // 1. Extract fenced code blocks FIRST (including unclosed trailing fences during streaming)
+  //    so code containing $, *, or markdown syntax is never corrupted by math/inline formatters.
+  processed = processed.replace(/```([\w+-]*)\r?\n?([\s\S]*?)```/g, (_, lang, code) => {
+    codeBlocks.push(renderCodeCard(lang, code))
+    return `___CODE_BLOCK_${codeBlocks.length - 1}___`
+  })
+  processed = processed.replace(/```([\w+-]*)\r?\n([\s\S]+)$/, (_, lang, code) => {
+    codeBlocks.push(renderCodeCard(lang, code))
+    return `___CODE_BLOCK_${codeBlocks.length - 1}___`
+  })
+
+  // 2. Extract inline code spans BEFORE math & bold/italic so `*`, `**`, and `$` inside code stay literal
+  processed = processed.replace(/`([^`\n]+)`/g, (_, code) => {
+    inlineCodes.push(`<code class="bg-slate-800 text-purple-300 px-1.5 py-0.5 rounded text-xs font-mono border border-slate-700/60">${escapeHtml(code)}</code>`)
+    return `___INLINE_CODE_${inlineCodes.length - 1}___`
+  })
+
+  // 3. Extract block math: \[ ... \] or $$ ... $$
   processed = processed.replace(/\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$/g, (match, g1, g2) => {
     let formula = (g1 !== undefined ? g1 : g2).trim()
+    if (!formula) return match
     if (formula.includes('\\\\') && !formula.includes('\\begin{')) {
       formula = `\\begin{aligned} ${formula} \\end{aligned}`
     }
@@ -48,9 +83,19 @@ export function markdownToHtml(text = '') {
     }
   })
 
-  // 2. Extract inline math: \( ... \) or $ ... $
-  processed = processed.replace(/\\\(([\s\S]*?)\\\)|\$([^\$\n]*?(\\|\=|\^|\_)[^\$\n]*?)\$/g, (match, g1, g2) => {
+  // 4. Extract inline math: \( ... \) or $...$ (avoiding currency like $50 ... $100)
+  processed = processed.replace(/\\\(([\s\S]*?)\\\)|(?<!\\)\$(?!\s)(?!\d+(?:[.,]\d+)?\s+(?:and|or|to|for|per|off|more|less|is|are|was|were)\b)([^\$\n]+?)(?<!\s)\$/g, (match, g1, g2) => {
     const formula = (g1 !== undefined ? g1 : g2).trim()
+    if (!formula) return match
+    if (g1 === undefined) {
+      // Reject obvious currency ranges or prose wrapped between two dollar prices
+      if (/^\d+(?:[.,]\d+)?\s/.test(formula) && /\s/.test(formula) && !/[\\^_=<>+\-*/()]/.test(formula)) {
+        return match
+      }
+      if (formula.split(/\s+/).length > 8 && !/[\\^_=]/.test(formula)) {
+        return match
+      }
+    }
     try {
       const html = katex.renderToString(formula, { displayMode: false, throwOnError: false })
       mathBlocks.push(`<span class="inline-block">${html}</span>`)
@@ -58,22 +103,6 @@ export function markdownToHtml(text = '') {
     } catch (e) {
       return match
     }
-  })
-
-  // 3. Extract fenced code blocks: ```lang ... ```
-  processed = processed.replace(/```([\w-]*)\n?([\s\S]*?)```/g, (match, lang, code) => {
-    const escapedCode = code
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-    const html = `
-      <div class="ai-code-card my-3.5 overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950 shadow-md">
-        ${lang ? `<div class="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/90 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-purple-300"><span>${lang}</span></div>` : ''}
-        <pre class="overflow-x-auto p-3.5 text-xs md:text-sm font-mono leading-relaxed text-slate-200"><code>${escapedCode}</code></pre>
-      </div>
-    `
-    codeBlocks.push(html)
-    return `___CODE_BLOCK_${codeBlocks.length - 1}___`
   })
 
   // Helper for inline markdown formatting
@@ -86,7 +115,6 @@ export function markdownToHtml(text = '') {
       .replace(/___LINE_BREAK___/g, '<br class="my-1" />')
       .replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold">$1</strong>')
       .replace(/\*(.*?)\*/g, '<em class="italic">$1</em>')
-      .replace(/`(.*?)`/g, '<code class="bg-slate-800 text-purple-300 px-1.5 py-0.5 rounded text-xs font-mono border border-slate-700/60">$1</code>')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => `<a href="${sanitizeHref(url)}" target="_blank" rel="noopener noreferrer" class="text-theme-400 underline hover:text-theme-300">${label}</a>`)
   }
 
@@ -116,13 +144,16 @@ export function markdownToHtml(text = '') {
   while (i < lines.length) {
     const line = lines[i]
 
-    // Check for Markdown Table Block (supports standard divider row or divider-less tables)
-    const hasPipes = line.includes('|') && line.split('|').filter(Boolean).length >= 2
-    const nextHasPipes = i + 1 < lines.length && lines[i + 1].includes('|') && lines[i + 1].split('|').filter(Boolean).length >= 2
+    // Check for Markdown Table Block (requires divider line OR pipe-delimited rows with matching columns)
+    const trimmedLine = line.trim()
+    const nextTrimmed = i + 1 < lines.length ? lines[i + 1].trim() : ''
+    const hasPipes = trimmedLine.includes('|') && parseTableRow(trimmedLine).length >= 2
+    const nextIsDivider = nextTrimmed ? isDividerLine(nextTrimmed) : false
+    const bothBracketedPipes = trimmedLine.startsWith('|') && nextTrimmed.startsWith('|') && parseTableRow(trimmedLine).length === parseTableRow(nextTrimmed).length
 
-    if (hasPipes && nextHasPipes) {
+    if (hasPipes && (nextIsDivider || bothBracketedPipes)) {
       const headers = parseTableRow(line)
-      const hasDivider = isDividerLine(lines[i + 1])
+      const hasDivider = nextIsDivider
       i += hasDivider ? 2 : 1 // skip header and divider, or skip header only if divider was omitted
 
       const rows = []
@@ -161,16 +192,20 @@ export function markdownToHtml(text = '') {
             const titleHeader = headers[0] || ''
             
             let badge = ''
-            let detailsStartIndex = 1
+            let badgeColIdx = -1
+            const detailsStartIndex = 1
             if (row.length >= 3 && row[2] && row[2].length <= 16 && !row[2].includes('. ')) {
               badge = row[2]
+              badgeColIdx = 2
             } else if (row.length === 2 && row[1] && row[1].length <= 16 && !row[1].includes('. ')) {
               badge = row[1]
+              badgeColIdx = 1
             }
 
             const details = headers.slice(detailsStartIndex).map((h, cIdx) => {
-              const val = row[cIdx + detailsStartIndex]
-              if (!val || val === badge) return ''
+              const colIdx = cIdx + detailsStartIndex
+              const val = row[colIdx]
+              if (!val || colIdx === badgeColIdx) return ''
               return `
                 <div class="flex flex-col gap-1 text-xs min-w-0 break-words">
                   <span class="font-bold text-blue-300 uppercase tracking-wider text-[10px] break-words">${formatInline(h)}</span>
@@ -287,7 +322,12 @@ export function markdownToHtml(text = '') {
     finalHtml = finalHtml.split(`___CODE_BLOCK_${idx}___`).join(html)
   })
 
-  // 6. Restore KaTeX math blocks
+  // 6. Restore Inline code spans
+  inlineCodes.forEach((html, idx) => {
+    finalHtml = finalHtml.split(`___INLINE_CODE_${idx}___`).join(html)
+  })
+
+  // 7. Restore KaTeX math blocks
   mathBlocks.forEach((html, idx) => {
     finalHtml = finalHtml.split(`___MATH_BLOCK_${idx}___`).join(html)
   })

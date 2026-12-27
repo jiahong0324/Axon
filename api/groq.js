@@ -23,6 +23,68 @@ function sanitizeMimeType(raw, allowedSet, fallback) {
   return allowedSet.has(base) ? base : fallback
 }
 
+export function createThinkFilter(onVisible) {
+  let inThink = false
+  let pending = ''
+  const OPEN_TAG = '<think>'
+  const CLOSE_TAG = '</think>'
+
+  const longestPrefixMatch = (str, tag) => {
+    const maxLen = Math.min(str.length, tag.length - 1)
+    for (let len = maxLen; len > 0; len--) {
+      if (str.endsWith(tag.slice(0, len))) return len
+    }
+    return 0
+  }
+
+  return {
+    push(chunk) {
+      if (!chunk) return
+      let text = pending + chunk
+      pending = ''
+      let out = ''
+
+      while (text.length > 0) {
+        if (inThink) {
+          const closeIdx = text.indexOf(CLOSE_TAG)
+          if (closeIdx !== -1) {
+            inThink = false
+            text = text.slice(closeIdx + CLOSE_TAG.length)
+          } else {
+            const keep = longestPrefixMatch(text, CLOSE_TAG)
+            pending = keep > 0 ? text.slice(text.length - keep) : ''
+            text = ''
+          }
+        } else {
+          const openIdx = text.indexOf(OPEN_TAG)
+          if (openIdx !== -1) {
+            out += text.slice(0, openIdx)
+            inThink = true
+            text = text.slice(openIdx + OPEN_TAG.length)
+          } else {
+            const keep = longestPrefixMatch(text, OPEN_TAG)
+            if (keep > 0) {
+              out += text.slice(0, text.length - keep)
+              pending = text.slice(text.length - keep)
+            } else {
+              out += text
+            }
+            text = ''
+          }
+        }
+      }
+
+      if (out) onVisible(out)
+    },
+    flush() {
+      if (!inThink && pending) {
+        onVisible(pending)
+      }
+      pending = ''
+    }
+  }
+}
+
 async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -197,7 +259,7 @@ export default async function handler(req, res) {
 
       const fileBlob = new Blob([buffer], { type: audioMimeType })
       
-      const makeAudioRequest = async (modelName, endpoint = 'translations') => {
+      const makeAudioRequest = async (modelName, endpoint = 'transcriptions') => {
         const formData = new FormData()
         formData.append('file', fileBlob, `voice.${ext}`)
         formData.append('model', modelName)
@@ -214,12 +276,9 @@ export default async function handler(req, res) {
         return { ok: res.ok, status: res.status, data }
       }
 
-      let result = await makeAudioRequest('whisper-large-v3-turbo', 'translations')
+      let result = await makeAudioRequest('whisper-large-v3-turbo', 'transcriptions')
       if (!result.ok) {
-        result = await makeAudioRequest('whisper-large-v3', 'translations')
-      }
-      if (!result.ok) {
-        result = await makeAudioRequest('whisper-large-v3-turbo', 'transcriptions')
+        result = await makeAudioRequest('whisper-large-v3', 'transcriptions')
       }
 
       if (!result.ok) {
@@ -227,33 +286,7 @@ export default async function handler(req, res) {
         return res.status(result.status || 500).json({ error: result.data?.error?.message || 'Groq Audio API error' })
       }
 
-      let content = result.data?.text || ''
-
-      if (/[\u4e00-\u9fa5]/.test(content)) {
-        try {
-          const transRes = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${apiKey}`
-            },
-            body: JSON.stringify({
-              model: 'openai/gpt-oss-20b',
-              messages: [
-                { role: 'system', content: 'You are a professional translator. Translate the user input text from Chinese (or mixed language) into clear, natural English. Output ONLY the English translation without any extra comments, explanations, or quotes.' },
-                { role: 'user', content }
-              ],
-              max_tokens: 500,
-              temperature: 0.2
-            })
-          }, 12000)
-          if (transRes.ok) {
-            const transData = await transRes.json().catch(() => ({}))
-            const translatedText = transData.choices?.[0]?.message?.content?.trim()
-            if (translatedText) content = translatedText
-          }
-        } catch (e) {}
-      }
+      const content = (result.data?.text || '').trim()
 
       await sendDatadogLog({ message: 'Audio Transcription Success', mode: 'audio', duration_ms: Date.now() - startTime, status: 'success', completion_length: content.length })
       return res.status(200).json({ content })
@@ -271,7 +304,7 @@ export default async function handler(req, res) {
 
       // 1. Try Google Gemini API (if GEMINI_API_KEY is configured)
       if (geminiKey) {
-        const geminiModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
+        const geminiModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']
         for (const modelName of geminiModels) {
           try {
             const body = {
@@ -332,7 +365,6 @@ export default async function handler(req, res) {
       // 2. Try OpenRouter Vision API (if OPENROUTER_API_KEY is configured)
       if (openrouterKey) {
         const openrouterModels = [
-          'google/gemini-3.5-flash-lite',
           'google/gemini-2.5-flash',
           'meta-llama/llama-3.2-90b-vision-instruct',
           'meta-llama/llama-3.2-11b-vision-instruct',
@@ -507,7 +539,10 @@ export default async function handler(req, res) {
       let lastErrorDetails = []
       const wantStream = stream === true
 
+      let sseStarted = false
       const startSse = () => {
+        if (sseStarted) return
+        sseStarted = true
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
@@ -516,49 +551,21 @@ export default async function handler(req, res) {
         })
       }
       const sendSse = (payload) => {
+        startSse()
         res.write(`data: ${JSON.stringify(payload)}\n\n`)
       }
 
       const streamOpenAiLike = async (response, provider, model, fallback = false) => {
-        startSse()
         const reader = response.body.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
         let rawAccum = ''
-        let inThink = false
         let visibleAccum = ''
 
-        const emitDelta = (chunkText) => {
-          if (!chunkText) return
-          rawAccum += chunkText
-          let out = ''
-          let text = chunkText
-          while (text.length > 0) {
-            if (inThink) {
-              const closeIdx = text.indexOf('</think>')
-              if (closeIdx === -1) {
-                text = ''
-              } else {
-                inThink = false
-                text = text.slice(closeIdx + 8)
-              }
-            } else {
-              const openIdx = text.indexOf('<think>')
-              if (openIdx === -1) {
-                out += text
-                text = ''
-              } else {
-                out += text.slice(0, openIdx)
-                inThink = true
-                text = text.slice(openIdx + 7)
-              }
-            }
-          }
-          if (out) {
-            visibleAccum += out
-            sendSse({ delta: out, provider, model, fallback })
-          }
-        }
+        const filter = createThinkFilter((out) => {
+          visibleAccum += out
+          sendSse({ delta: out, provider, model, fallback })
+        })
 
         try {
           while (true) {
@@ -575,15 +582,29 @@ export default async function handler(req, res) {
               try {
                 const parsed = JSON.parse(dataStr)
                 const delta = parsed.choices?.[0]?.delta?.content || ''
-                if (delta) emitDelta(delta)
+                if (delta) {
+                  rawAccum += delta
+                  filter.push(delta)
+                }
               } catch (_) {}
             }
           }
+          filter.flush()
+        } catch (streamErr) {
+          if (sseStarted) {
+            sendSse({ error: 'Stream interrupted', message: streamErr?.message || 'Stream interrupted' })
+            res.end()
+            return true
+          }
+          throw streamErr
         } finally {
           reader.releaseLock()
         }
 
         const finalContent = visibleAccum.trim() || rawAccum.replace(/<think>[\s\S]*?(?:<\/think>|$)/g, '').trim()
+        if (!finalContent && !sseStarted) {
+          return false
+        }
         sendSse({ done: true, content: finalContent, provider, model, fallback })
         res.end()
         await sendDatadogLog({
@@ -597,14 +618,19 @@ export default async function handler(req, res) {
           prompt_length: prompt?.length || 0,
           completion_length: finalContent.length
         })
+        return true
       }
 
       const streamGemini = async (response, model, fallback = true) => {
-        startSse()
         const reader = response.body.getReader()
         const decoder = new TextDecoder()
         let buffer = ''
         let visibleAccum = ''
+
+        const filter = createThinkFilter((out) => {
+          visibleAccum += out
+          sendSse({ delta: out, provider: 'gemini', model, fallback })
+        })
 
         try {
           while (true) {
@@ -622,17 +648,27 @@ export default async function handler(req, res) {
                 const parsed = JSON.parse(dataStr)
                 const chunkText = parsed.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || ''
                 if (chunkText) {
-                  visibleAccum += chunkText
-                  sendSse({ delta: chunkText, provider: 'gemini', model, fallback })
+                  filter.push(chunkText)
                 }
               } catch (_) {}
             }
           }
+          filter.flush()
+        } catch (streamErr) {
+          if (sseStarted) {
+            sendSse({ error: 'Stream interrupted', message: streamErr?.message || 'Stream interrupted' })
+            res.end()
+            return true
+          }
+          throw streamErr
         } finally {
           reader.releaseLock()
         }
 
-        const finalContent = visibleAccum.replace(/<think>[\s\S]*?(?:<\/think>|$)/g, '').trim()
+        const finalContent = visibleAccum.trim()
+        if (!finalContent && !sseStarted) {
+          return false
+        }
         sendSse({ done: true, content: finalContent, provider: 'gemini', model, fallback })
         res.end()
         await sendDatadogLog({
@@ -646,6 +682,7 @@ export default async function handler(req, res) {
           prompt_length: prompt?.length || 0,
           completion_length: finalContent.length
         })
+        return true
       }
 
       // 1. Try Groq (if GROQ_API_KEY is configured)
@@ -683,7 +720,10 @@ export default async function handler(req, res) {
 
             if (wantStream) {
               if (groqRes.ok && groqRes.body) {
-                return await streamOpenAiLike(groqRes, 'groq', model, false)
+                const streamed = await streamOpenAiLike(groqRes, 'groq', model, false)
+                if (streamed) return
+                lastErrorDetails.push(`Groq (${model}): Empty stream response`)
+                continue
               }
               const errData = await groqRes.json().catch(() => ({}))
               lastStatus = groqRes.status || 500
@@ -724,7 +764,7 @@ export default async function handler(req, res) {
       // 2. Try Google Gemini API (if GEMINI_API_KEY is configured)
       const geminiFallbackKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY
       if (geminiFallbackKey) {
-        const geminiModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
+        const geminiModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']
 
         let geminiContents = []
         for (const msg of cleanHistory) {
@@ -772,7 +812,10 @@ export default async function handler(req, res) {
 
             if (wantStream) {
               if (geminiRes.ok && geminiRes.body) {
-                return await streamGemini(geminiRes, modelName, true)
+                const streamed = await streamGemini(geminiRes, modelName, true)
+                if (streamed) return
+                lastErrorDetails.push(`Gemini (${modelName}): Empty stream response`)
+                continue
               }
               const gErrData = await geminiRes.json().catch(() => ({}))
               lastErrorDetails.push(`Gemini (${modelName}): ${gErrData.error?.message || `HTTP ${geminiRes.status}`}`)
@@ -812,7 +855,6 @@ export default async function handler(req, res) {
       if (openrouterFallbackKey) {
         const openrouterModels = [
           'openai/gpt-oss-120b',
-          'google/gemini-3.5-flash-lite',
           'google/gemini-2.5-flash',
           'openai/gpt-4o-mini',
           'openrouter/auto'
@@ -848,7 +890,10 @@ export default async function handler(req, res) {
 
             if (wantStream) {
               if (openrouterRes.ok && openrouterRes.body) {
-                return await streamOpenAiLike(openrouterRes, 'openrouter', modelName, true)
+                const streamed = await streamOpenAiLike(openrouterRes, 'openrouter', modelName, true)
+                if (streamed) return
+                lastErrorDetails.push(`OpenRouter (${modelName}): Empty stream response`)
+                continue
               }
               const oErrData = await openrouterRes.json().catch(() => ({}))
               lastErrorDetails.push(`OpenRouter (${modelName}): ${oErrData.error?.message || `HTTP ${openrouterRes.status}`}`)

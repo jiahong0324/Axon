@@ -31,7 +31,8 @@ import {
   parseTableFallback,
   parseConversationalIntent,
   parseAccountActions,
-  stripActionTags
+  stripActionTags,
+  stripStreamingActionTags
 } from './actions/parser.js'
 
 export { ACTION_SCHEMA_PROMPT } from './actionSchemaPrompt.js'
@@ -51,7 +52,8 @@ export {
   parseTableFallback,
   parseConversationalIntent,
   parseAccountActions,
-  stripActionTags
+  stripActionTags,
+  stripStreamingActionTags
 }
 
 /**
@@ -366,6 +368,7 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         const date = data.date || ''
 
         const savedActive = (typeof window !== 'undefined' && localStorage.getItem(`axon_active_timetable_${currentUser.id}`)) || 'account'
+        let insertedId = null
 
         if (savedActive !== 'account') {
           // Add to active linked profile
@@ -401,6 +404,7 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
                 color,
                 profile_id: savedActive
               }
+              insertedId = newClass.id
               activeProfile.classes = [...(activeProfile.classes || []), newClass]
               localStorage.setItem(`axon_linked_timetables_${currentUser.id}`, JSON.stringify(profiles))
               try {
@@ -436,6 +440,7 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
             date: date || getTodayStr(),
             profile_id: 'account'
           }
+          insertedId = newRep.id
           await supabase.auth.updateUser({
             data: { replacement_classes: [...replacements, newRep] }
           })
@@ -479,7 +484,7 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
             console.error('Supabase classes insert error:', error)
             throw error
           }
-          data._insertedId = insertedClass?.id || null
+          insertedId = insertedClass?.id || null
         }
 
         clearCache(`axon_classes_${currentUser.id}`)
@@ -496,7 +501,7 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
         return {
           success: true,
           type,
-          insertedId: data._insertedId || null,
+          insertedId,
           data: { subject, day, start_time: startTime, end_time: endTime, classroom, lecturer, class_type: classType },
           message: `Added class "${subject}" on ${day} (${startTime} - ${endTime})`
         }
@@ -601,17 +606,19 @@ export async function executeAccountAction(action, user, contextMeta = {}) {
           if (error) throw error
         }
 
-        // Also remove from replacement_classes if any
-        if (currentUser.user_metadata?.replacement_classes) {
-          const reps = currentUser.user_metadata.replacement_classes.filter(r => {
+        // Also remove from replacement_classes if any (fetch fresh metadata so newly added replacements undo cleanly)
+        const { data: freshAuth } = await supabase.auth.getUser().catch(() => ({ data: {} }))
+        const metaUser = freshAuth?.user || currentUser
+        if (metaUser.user_metadata?.replacement_classes) {
+          const reps = metaUser.user_metadata.replacement_classes.filter(r => {
             if (data.id && r.id === data.id) return false
-            if (data.subject && r.subject?.toLowerCase().includes(data.subject.toLowerCase())) {
+            if (!data.id && data.subject && r.subject?.toLowerCase().includes(data.subject.toLowerCase())) {
               if (cleanDay && r.day !== cleanDay) return true
               return false
             }
             return true
           })
-          if (reps.length !== currentUser.user_metadata.replacement_classes.length) {
+          if (reps.length !== metaUser.user_metadata.replacement_classes.length) {
             await supabase.auth.updateUser({ data: { replacement_classes: reps } }).catch(() => {})
           }
         }

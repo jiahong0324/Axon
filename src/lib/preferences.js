@@ -60,6 +60,10 @@ export async function syncPreferences(user) {
       localStorage.removeItem('axon_semester_start_date')
       localStorage.removeItem('axon_semester_end_date')
       localStorage.removeItem('axon_onboarding_skipped')
+      localStorage.removeItem('aiChat')
+      localStorage.removeItem('aiManagerChat')
+      localStorage.removeItem('axon_ai_sessions_v1')
+      localStorage.removeItem('axon_ai_manager_sessions_v1')
     }
     localStorage.setItem('axon_last_user_id', user.id)
   } catch (_) {}

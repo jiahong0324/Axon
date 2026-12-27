@@ -501,3 +501,20 @@ export function stripActionTags(content = '') {
     .replace(/<(?:axon_)?action>[\s\S]*?(?:<\/(?:axon_)?action>|$)/gi, '')
     .trim()
 }
+
+const STREAM_ACTION_PREFIXES = ['<axon_action>', '<action>']
+
+export function stripStreamingActionTags(content = '') {
+  if (!content || typeof content !== 'string') return ''
+  // Remove complete or unclosed <axon_action> / <action> blocks first
+  let out = content.replace(/<(?:axon_)?action>[\s\S]*?(?:<\/(?:axon_)?action>|$)/gi, '')
+  // Trim any trailing partial opening tag prefix like `<`, `<a`, `<ax`, `<axon_ac`
+  const lastLt = out.lastIndexOf('<')
+  if (lastLt !== -1) {
+    const tail = out.slice(lastLt).toLowerCase()
+    if (STREAM_ACTION_PREFIXES.some(prefix => prefix.startsWith(tail))) {
+      out = out.slice(0, lastLt)
+    }
+  }
+  return out.trimEnd()
+}

@@ -1,12 +1,9 @@
 import {
   ArrowUp,
   Bot,
-  Brain,
   CalendarClock,
-  Code2,
   FileText,
   HelpCircle,
-  Languages,
   ListChecks,
   Sparkles,
   Table,
@@ -32,14 +29,21 @@ import {
   MessageSquare,
   PanelLeftOpen
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { buildUserContext } from '../lib/buildUserContext'
 import { askGroqStream, analyzeImageWithGroq, transcribeAudioWithGroq } from '../lib/groq'
-import { parseAndExecuteActions, executeAccountAction, undoAccountAction, stripActionTags } from '../lib/accountActions'
+import {
+  parseAndExecuteActions,
+  executeAccountAction,
+  undoAccountAction,
+  stripActionTags,
+  stripStreamingActionTags
+} from '../lib/accountActions'
 import { markdownToHtml } from '../lib/markdown'
 import { useLanguage } from '../components/LanguageProvider'
 import { useToast } from '../components/Toast'
+import { useConfirmDialog } from '../components/ConfirmModal'
 import { supabase } from '../lib/supabase'
 import SEO from '../components/SEO'
 
@@ -124,22 +128,91 @@ const managerActions = [
   { icon: ListChecks, mobile: 'Review', desktop: 'System activity', prompt: 'Review recent system activity logs across all students' }
 ]
 
-const studentWelcome = {
-  role: 'assistant',
-  content: `Selamat datang! I am Axon, your AI Study Helper.
+function makeMsgId() {
+  return `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+}
+
+function getWelcomeMessage(isManager, language) {
+  if (isManager) {
+    return {
+      id: 'welcome-manager',
+      role: 'assistant',
+      content: language === 'zh'
+        ? `欢迎来到 Axon 管理端 AI 控制中心！
+
+我已安全接入平台数据库。你可以随时向我查询学生档案、打卡记录、反馈工单、公告、考试或整体学情报告！`
+        : `Welcome to the Manager AI Control Center!
+
+I have secure access to your university database. Ask me about student profiles, check-in activity, feedback tickets, announcements, exams, or performance reports!`,
+      timestamp: new Date()
+    }
+  }
+  return {
+    id: 'welcome-student',
+    role: 'assistant',
+    content: language === 'zh'
+      ? `Selamat datang！我是 Axon，你的 AI 学习助手。
+
+随时向我提问，或让我帮你管理账号——记录考试、添加作业、安排课表、运动打卡 (+XP) 或讲解知识点！
+
+Note: 我已安全接入你的学习数据（课表、考试、作业与 CGPA），为你提供个性化帮助！`
+      : `Selamat datang! I am Axon, your AI Study Helper.
 
 Ask me anything or let me manage your account — record exams, add assignments, schedule classes, log workouts (+XP), or explain concepts!
 
 Note: I have secure access to your database (timetable, exams, assignments & CGPA) to give you personalized help!`,
-  timestamp: new Date()
+    timestamp: new Date()
+  }
 }
 
-const managerWelcome = {
-  role: 'assistant',
-  content: `Welcome to the Manager AI Control Center!
+function isWelcomeMessage(content = '') {
+  return (
+    content.includes('Selamat datang!') ||
+    content.includes('Selamat datang！') ||
+    content.includes('secure access to your database') ||
+    content.includes('secure access to your university database') ||
+    content.includes('Welcome to the Manager AI Control Center') ||
+    content.includes('欢迎来到 Axon 管理端 AI 控制中心')
+  )
+}
 
-I have secure access to your university database. Ask me about student profiles, check-in activity, feedback tickets, announcements, exams, or performance reports!`,
-  timestamp: new Date()
+function formatAIErrorNotice(err, language, t) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return language === 'zh'
+      ? '当前似乎处于离线状态，无法连接 AI 服务。请检查网络连接后再试。'
+      : 'You appear to be offline. Please check your internet connection and try again.'
+  }
+  const status = err?.status
+  if (status === 401 || status === 403) {
+    return language === 'zh'
+      ? '登录会话已过期或未授权，请刷新页面或重新登录后再试。'
+      : 'Your session appears to have expired or is unauthorized. Please refresh or sign in again.'
+  }
+  if (status === 413) {
+    return language === 'zh'
+      ? '发送的图片或内容体积过大，请换一张较小的图片或精简内容后再试。'
+      : 'The image or message payload is too large. Please try a smaller image or shorter message.'
+  }
+  if (status === 429) {
+    return language === 'zh'
+      ? '请求过于频繁，已触发速率限制。请稍等 1 分钟后再试。'
+      : 'Too many AI requests in a short time. Please wait a minute and try again.'
+  }
+  if (status === 404) {
+    return language === 'zh'
+      ? '无法连接到 AI 接口（404）。如果正在本地调试，请确认已启动后端 API 服务（如 `vercel dev`）。'
+      : 'AI API endpoint could not be reached (404). If running locally, make sure the API server (e.g. `vercel dev`) is running.'
+  }
+  if (status === 400 && err?.message) {
+    return language === 'zh'
+      ? `请求参数异常：${err.message}`
+      : `Could not process request: ${err.message}`
+  }
+  return t('ai.memoryLimitReached') || (
+    language === 'zh'
+      ? 'AI 服务暂时繁忙或不可用，请稍后重试；也可以点击右上角的清空图标开启全新上下文。'
+      : 'AI service is temporarily busy or unavailable. Please try again shortly, or clear the chat to start fresh.'
+  )
 }
 
 function safelyPersistChat(key, chatMessages) {
@@ -148,19 +221,18 @@ function safelyPersistChat(key, chatMessages) {
   } catch (err) {
     console.warn('LocalStorage quota limit reached, pruning images from older messages:', err)
     try {
-      // Keep image only on the last 2 messages, prune older images
       const pruned = chatMessages.map((m, idx) => {
         if (idx < chatMessages.length - 2 && m.image) {
-          return { ...m, image: undefined }
+          return { ...m, image: undefined, storageImage: undefined }
         }
         return m
       })
       localStorage.setItem(key, JSON.stringify(pruned))
     } catch (e2) {
       try {
-        const textOnly = chatMessages.map(m => ({ ...m, image: undefined }))
+        const textOnly = chatMessages.map(m => ({ ...m, image: undefined, storageImage: undefined }))
         localStorage.setItem(key, JSON.stringify(textOnly))
-      } catch (e3) {}
+      } catch (_) {}
     }
   }
 }
@@ -177,15 +249,22 @@ function createSessionObject(welcomeMsg, { id, title, subject, messages } = {}) 
   }
 }
 
+function normalizeMessagesList(list, welcomeMsg) {
+  if (!Array.isArray(list) || list.length === 0) return [welcomeMsg]
+  return list.map((m, idx) => ({
+    ...m,
+    id: m.id || (isWelcomeMessage(m.content) ? welcomeMsg.id : `restored_${idx}_${(m.content || '').length}`),
+    content: isWelcomeMessage(m.content) ? welcomeMsg.content : m.content
+  }))
+}
+
 function loadInitialSessions(sessionsKey, legacyChatKey, welcomeMsg) {
   try {
     const raw = JSON.parse(localStorage.getItem(sessionsKey) || 'null')
     if (Array.isArray(raw) && raw.length > 0) {
       return raw.map(s => ({
         ...s,
-        messages: Array.isArray(s.messages) && s.messages.length > 0
-          ? s.messages.map(m => isWelcomeMessage(m.content) ? { ...m, content: welcomeMsg.content } : m)
-          : [welcomeMsg]
+        messages: normalizeMessagesList(s.messages, welcomeMsg)
       }))
     }
   } catch (e) {
@@ -196,7 +275,7 @@ function loadInitialSessions(sessionsKey, legacyChatKey, welcomeMsg) {
   try {
     const saved = JSON.parse(localStorage.getItem(legacyChatKey) || '[]')
     if (Array.isArray(saved) && saved.length > 0) {
-      legacyMessages = saved.map(m => isWelcomeMessage(m.content) ? { ...m, content: welcomeMsg.content } : m)
+      legacyMessages = normalizeMessagesList(saved, welcomeMsg)
     }
   } catch (_) {}
 
@@ -206,12 +285,12 @@ function loadInitialSessions(sessionsKey, legacyChatKey, welcomeMsg) {
 function safelyPersistSessions(sessionsKey, sessions) {
   try {
     localStorage.setItem(sessionsKey, JSON.stringify(sessions))
-  } catch (err) {
+  } catch (_) {
     try {
       const pruned = sessions.map((s, sIdx) => ({
         ...s,
         messages: (s.messages || []).map((m, idx, arr) =>
-          (sIdx === 0 && idx >= arr.length - 2) ? m : { ...m, image: undefined }
+          (sIdx === 0 && idx >= arr.length - 2) ? m : { ...m, image: undefined, storageImage: undefined }
         )
       }))
       localStorage.setItem(sessionsKey, JSON.stringify(pruned))
@@ -219,7 +298,7 @@ function safelyPersistSessions(sessionsKey, sessions) {
       try {
         const textOnly = sessions.map(s => ({
           ...s,
-          messages: (s.messages || []).map(m => ({ ...m, image: undefined }))
+          messages: (s.messages || []).map(m => ({ ...m, image: undefined, storageImage: undefined }))
         }))
         localStorage.setItem(sessionsKey, JSON.stringify(textOnly))
       } catch (_) {}
@@ -233,39 +312,82 @@ function deriveSessionTitle(text = '', fallback = 'New Chat') {
   return clean.length > 34 ? `${clean.slice(0, 34)}…` : clean
 }
 
+function mergeCloudMessagesWithLocal(cloudFormatted, localMessages, welcomeMsg) {
+  const localBySig = new Map()
+  ;(localMessages || []).forEach(m => {
+    if (!m?.role || !m?.content) return
+    const key = `${m.role}|${m.content.trim()}`
+    if (!localBySig.has(key)) localBySig.set(key, [])
+    localBySig.get(key).push(m)
+  })
+
+  const merged = cloudFormatted.map((cm, idx) => {
+    const key = `${cm.role}|${(cm.content || '').trim()}`
+    const localQueue = localBySig.get(key)
+    const matched = localQueue && localQueue.length > 0 ? localQueue.shift() : null
+    return {
+      ...cm,
+      id: matched?.id || cm.id || `cloud_${idx}`,
+      ...(matched?.actionMeta ? { actionMeta: matched.actionMeta } : {})
+    }
+  })
+
+  const hasWelcome = merged.length > 0 && isWelcomeMessage(merged[0].content)
+  return hasWelcome ? merged : [welcomeMsg, ...merged]
+}
+
 export default function AIHelperPage({ role = 'student' }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const isManager = role === 'manager'
-  const welcomeMessage = isManager ? managerWelcome : studentWelcome
-  const quickActions = isManager ? managerActions : studentActions
   const { t, language } = useLanguage()
   const { showToast } = useToast()
+  const { confirm, ConfirmDialog } = useConfirmDialog()
+
+  const welcomeMessage = useMemo(() => getWelcomeMessage(isManager, language), [isManager, language])
+  const quickActions = isManager ? managerActions : studentActions
 
   const legacyChatKey = isManager ? 'aiManagerChat' : 'aiChat'
   const sessionsKey = isManager ? 'axon_ai_manager_sessions_v1' : 'axon_ai_sessions_v1'
 
   const [sessions, setSessions] = useState(() => loadInitialSessions(sessionsKey, legacyChatKey, welcomeMessage))
-  const [activeSessionId, setActiveSessionId] = useState(() => {
-    const initial = loadInitialSessions(sessionsKey, legacyChatKey, welcomeMessage)
-    return initial[0]?.id || 'default'
-  })
+  const [activeSessionId, setActiveSessionId] = useState(() => null)
   const [sessionsDrawerOpen, setSessionsDrawerOpen] = useState(false)
   const [sidebarTab, setSidebarTab] = useState('chats')
+  const [busyActionKeys, setBusyActionKeys] = useState(() => new Set())
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0]
+  const resolvedActiveSessionId = activeSession?.id || 'default'
   const messages = activeSession?.messages || [welcomeMessage]
-  const activeSessionIdRef = useRef(activeSessionId)
+
+  const sessionsRef = useRef(sessions)
+  const activeSessionIdRef = useRef(resolvedActiveSessionId)
+  const welcomeMessageRef = useRef(welcomeMessage)
 
   useEffect(() => {
-    activeSessionIdRef.current = activeSessionId
-  }, [activeSessionId])
+    sessionsRef.current = sessions
+  }, [sessions])
 
-  const setMessages = (updater) => {
-    const targetId = activeSessionIdRef.current
+  useEffect(() => {
+    activeSessionIdRef.current = resolvedActiveSessionId
+  }, [resolvedActiveSessionId])
+
+  useEffect(() => {
+    welcomeMessageRef.current = welcomeMessage
+    // Keep welcome bubbles synchronized when language changes
+    setSessions(prev => prev.map(sess => ({
+      ...sess,
+      messages: (sess.messages || []).map(m =>
+        isWelcomeMessage(m.content) ? { ...m, content: welcomeMessage.content } : m
+      )
+    })))
+  }, [welcomeMessage])
+
+  const updateSessionMessages = (sessionId, updater) => {
     setSessions(prev => prev.map(sess => {
-      if (sess.id !== targetId) return sess
-      const nextMsgs = typeof updater === 'function' ? updater(sess.messages || [welcomeMessage]) : updater
+      if (sess.id !== sessionId) return sess
+      const currentMsgs = sess.messages || [welcomeMessageRef.current]
+      const nextMsgs = typeof updater === 'function' ? updater(currentMsgs) : updater
       return {
         ...sess,
         updatedAt: new Date().toISOString(),
@@ -276,50 +398,113 @@ export default function AIHelperPage({ role = 'student' }) {
 
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [streamingSessionId, setStreamingSessionId] = useState(null)
   const [streamingContent, setStreamingContent] = useState('')
   const [focused, setFocused] = useState(false)
   const [selectedImage, setSelectedImage] = useState(null)
-  const [syncingCloud, setSyncingCloud] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [isTranscribing, setIsTranscribing] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
+
   const textareaRef = useRef(null)
   const fileInputRef = useRef(null)
   const mediaRecorderRef = useRef(null)
+  const mediaStreamRef = useRef(null)
   const audioChunksRef = useRef([])
   const blurTimeoutRef = useRef(null)
   const loadingRef = useRef(false)
+  const streamingSessionIdRef = useRef(null)
+  const streamingContentRef = useRef('')
+  const abortControllerRef = useRef(null)
+  const lastCloudWriteRef = useRef(0)
+  const messageListRef = useRef(null)
 
   useEffect(() => {
     loadingRef.current = loading
   }, [loading])
 
   useEffect(() => {
+    streamingSessionIdRef.current = streamingSessionId
+  }, [streamingSessionId])
+
+  useEffect(() => {
+    streamingContentRef.current = streamingContent
+  }, [streamingContent])
+
+  // Cleanup active streams, audio tracks, and timers on unmount
+  useEffect(() => {
     return () => {
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
+      abortControllerRef.current?.abort()
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.onstop = null
+          mediaRecorderRef.current.stop()
+        }
+      } catch (_) {}
+      mediaStreamRef.current?.getTracks().forEach(track => track.stop())
     }
   }, [])
 
+  // Auto-resize textarea without clipping placeholder
   useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto'
-      const newHeight = Math.max(42, Math.min(textareaRef.current.scrollHeight, 128))
-      textareaRef.current.style.height = `${newHeight}px`
-      textareaRef.current.style.overflowY = textareaRef.current.scrollHeight > 128 ? 'auto' : 'hidden'
-    }
+    const ta = textareaRef.current
+    if (!ta) return
+    ta.style.height = 'auto'
+    const minH = 40
+    const maxH = 128
+    const nextH = Math.max(minH, Math.min(ta.scrollHeight, maxH))
+    ta.style.height = `${nextH}px`
+    ta.style.overflowY = ta.scrollHeight > maxH ? 'auto' : 'hidden'
   }, [input])
 
+  // Reset scroll to latest messages when switching sessions
   useEffect(() => {
-    syncAIChatWithSupabase()
+    if (messageListRef.current) {
+      messageListRef.current.scrollTop = 0
+    }
+  }, [resolvedActiveSessionId])
+
+  // Cloud sync for default session with user-filtered Realtime
+  useEffect(() => {
+    let active = true
+    let realtimeChannel = null
+
+    async function initCloudSync() {
+      await syncAIChatWithSupabase()
+      if (!active) return
+      const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: {} }))
+      if (!active || !user) return
+
+      realtimeChannel = supabase
+        .channel(`ai-chat-auto-sync-${user.id}-${isManager ? 'mgr' : 'stu'}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'student_ai_chats',
+          filter: `user_id=eq.${user.id}`
+        }, () => {
+          if (!loadingRef.current && Date.now() - lastCloudWriteRef.current > 2000) {
+            syncAIChatWithSupabase()
+          }
+        })
+        .subscribe()
+    }
+
+    initCloudSync()
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && !loadingRef.current) {
         syncAIChatWithSupabase()
       }
     })
 
     function handleAutoRefresh() {
-      if (document.visibilityState === 'visible' && !loadingRef.current) {
+      if (
+        document.visibilityState === 'visible' &&
+        !loadingRef.current &&
+        Date.now() - lastCloudWriteRef.current > 2000
+      ) {
         syncAIChatWithSupabase()
       }
     }
@@ -327,52 +512,50 @@ export default function AIHelperPage({ role = 'student' }) {
     window.addEventListener('visibilitychange', handleAutoRefresh)
     window.addEventListener('focus', handleAutoRefresh)
 
-    const channel = supabase
-      .channel('ai-chat-auto-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'student_ai_chats' }, () => {
-        syncAIChatWithSupabase()
-      })
-      .subscribe()
-
     return () => {
+      active = false
       authSub?.subscription?.unsubscribe()
       window.removeEventListener('visibilitychange', handleAutoRefresh)
       window.removeEventListener('focus', handleAutoRefresh)
-      supabase.removeChannel(channel)
+      if (realtimeChannel) supabase.removeChannel(realtimeChannel)
     }
   }, [isManager])
 
+  // Handle deep-link query params (?subject=...&prompt=...) safely outside state updaters
   useEffect(() => {
     const subjectParam = (searchParams.get('subject') || '').trim()
     const promptParam = (searchParams.get('prompt') || '').trim()
     if (!subjectParam && !promptParam) return
 
     if (subjectParam) {
-      setSessions(prev => {
-        const existing = prev.find(s => (s.subject || '').toLowerCase() === subjectParam.toLowerCase())
-        if (existing) {
-          setActiveSessionId(existing.id)
-          return prev
-        }
-        const created = createSessionObject(welcomeMessage, {
+      const currentList = sessionsRef.current
+      const existing = currentList.find(s => (s.subject || '').toLowerCase() === subjectParam.toLowerCase())
+      if (existing) {
+        setActiveSessionId(existing.id)
+      } else {
+        const created = createSessionObject(welcomeMessageRef.current, {
           title: subjectParam,
           subject: subjectParam
         })
+        setSessions(prev => {
+          const already = prev.find(s => (s.subject || '').toLowerCase() === subjectParam.toLowerCase())
+          return already ? prev : [created, ...prev]
+        })
         setActiveSessionId(created.id)
-        return [created, ...prev]
-      })
+      }
     }
     if (promptParam) {
       setInput(promptParam)
       requestAnimationFrame(() => textareaRef.current?.focus())
     }
     setSearchParams({}, { replace: true })
-  }, [searchParams])
+  }, [searchParams, setSearchParams])
 
   function createNewSession(subject = '') {
     const cleanSubject = String(subject || '').trim()
-    const created = createSessionObject(welcomeMessage, {
-      title: cleanSubject || (language === 'zh' ? '新对话' : 'New Chat'),
+    const defaultTitle = language === 'zh' ? '新对话' : 'Untitled Chat'
+    const created = createSessionObject(welcomeMessageRef.current, {
+      title: cleanSubject || defaultTitle,
       subject: cleanSubject
     })
     setSessions(prev => [created, ...prev])
@@ -383,23 +566,26 @@ export default function AIHelperPage({ role = 'student' }) {
 
   function deleteSession(sessionId, e) {
     e?.stopPropagation()
-    setSessions(prev => {
-      const remaining = prev.filter(s => s.id !== sessionId)
-      if (remaining.length === 0) {
-        const fresh = createSessionObject(welcomeMessage, { id: 'default', title: 'General Chat' })
-        setActiveSessionId(fresh.id)
-        return [fresh]
-      }
-      if (activeSessionId === sessionId) {
-        setActiveSessionId(remaining[0].id)
-      }
-      return remaining
-    })
+    if (streamingSessionIdRef.current === sessionId) {
+      abortControllerRef.current?.abort()
+    }
+    const currentList = sessionsRef.current
+    const remaining = currentList.filter(s => s.id !== sessionId)
+    if (remaining.length === 0) {
+      const fresh = createSessionObject(welcomeMessageRef.current, { id: 'default', title: 'General Chat' })
+      setSessions([fresh])
+      setActiveSessionId(fresh.id)
+      return
+    }
+    setSessions(remaining)
+    if (resolvedActiveSessionId === sessionId) {
+      setActiveSessionId(remaining[0].id)
+    }
   }
 
   async function syncAIChatWithSupabase() {
+    if (loadingRef.current) return
     try {
-      setSyncingCloud(true)
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
@@ -412,30 +598,39 @@ export default function AIHelperPage({ role = 'student' }) {
 
       if (!error && cloudMessages && cloudMessages.length > 0) {
         const formatted = cloudMessages.map(m => ({
+          id: m.id ? `db_${m.id}` : undefined,
           role: m.role,
-          content: isWelcomeMessage(m.content) ? welcomeMessage.content : m.content,
+          content: isWelcomeMessage(m.content) ? welcomeMessageRef.current.content : m.content,
           image: m.image || undefined,
           timestamp: new Date(m.created_at)
         }))
         setSessions(prev => {
           const hasDefault = prev.some(s => s.id === 'default')
           if (!hasDefault) return prev
-          return prev.map(s => s.id === 'default' ? { ...s, messages: formatted } : s)
+          return prev.map(s => {
+            if (s.id !== 'default') return s
+            const merged = mergeCloudMessagesWithLocal(formatted, s.messages, welcomeMessageRef.current)
+            safelyPersistChat(legacyChatKey, merged)
+            return { ...s, messages: merged }
+          })
         })
-        safelyPersistChat(legacyChatKey, formatted)
-      } else {
-        // If cloud is empty or missing records, sync localStorage + legacy metadata chat history to cloud
+      } else if (!error) {
         const localSaved = JSON.parse(localStorage.getItem(legacyChatKey) || '[]')
         const legacyMeta = !isManager && Array.isArray(user.user_metadata?.axon_ai_chats) ? user.user_metadata.axon_ai_chats : []
-        const combinedSource = localSaved.filter(m => m.content && !isWelcomeMessage(m.content)).length > 0 ? localSaved : legacyMeta
-        const toUpload = combinedSource.filter(m => m?.content && !isWelcomeMessage(m.content)).map(m => ({
-          user_id: user.id,
-          role: m.role,
-          content: (m.content && m.content.trim()) || (m.image ? '[Attached Study Image / Diagram]' : '[Message]'),
-          image: m.image || null,
-          is_manager: isManager
-        }))
+        const combinedSource = localSaved.filter(m => m?.content && !m.isError && !isWelcomeMessage(m.content)).length > 0
+          ? localSaved
+          : legacyMeta
+        const toUpload = combinedSource
+          .filter(m => m?.content && !m.isError && !isWelcomeMessage(m.content))
+          .map(m => ({
+            user_id: user.id,
+            role: m.role,
+            content: (m.content && m.content.trim()) || (m.image ? '[Attached Study Image / Diagram]' : '[Message]'),
+            image: m.image || null,
+            is_manager: isManager
+          }))
         if (toUpload.length > 0) {
+          lastCloudWriteRef.current = Date.now()
           for (const item of toUpload) {
             const { error: insErr } = await supabase.from('student_ai_chats').insert(item)
             if (insErr && item.image) {
@@ -446,16 +641,17 @@ export default function AIHelperPage({ role = 'student' }) {
       }
     } catch (err) {
       console.warn('syncAIChatWithSupabase error:', err)
-    } finally {
-      setSyncingCloud(false)
     }
   }
 
-  async function saveMessageToCloud(msg) {
+  async function saveMessageToCloud(msg, sessionId) {
+    // Only cloud-sync the default session and never persist error fallback notices
+    if (sessionId !== 'default' || msg?.isError) return
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
+      lastCloudWriteRef.current = Date.now()
       const safeContent = (msg.content && msg.content.trim()) || (msg.image ? '[Attached Study Image / Diagram]' : '[Message]')
       const payload = {
         user_id: user.id,
@@ -467,7 +663,7 @@ export default function AIHelperPage({ role = 'student' }) {
 
       const { error } = await supabase.from('student_ai_chats').insert(payload)
       if (error && msg.image) {
-        console.warn('Insert with image failed, falling back to text query record:', error.message)
+        console.warn('Insert with image failed, falling back to text record:', error.message)
         await supabase.from('student_ai_chats').insert({ ...payload, image: null })
       }
     } catch (e) {
@@ -476,15 +672,25 @@ export default function AIHelperPage({ role = 'student' }) {
   }
 
   async function clearChatHistory() {
-    const isDefault = activeSessionId === 'default'
-    const confirmMsg = language === 'zh'
-      ? (isDefault ? '确定要清空当前对话的聊天记录吗？' : '确定要清空当前话题的聊天记录吗？')
-      : 'Clear messages in this conversation?'
-    if (!window.confirm(confirmMsg)) return
+    const targetSessionId = resolvedActiveSessionId
+    const isDefault = targetSessionId === 'default'
+    const ok = await confirm({
+      title: language === 'zh' ? '清空聊天记录' : 'Clear conversation',
+      message: language === 'zh'
+        ? (isDefault ? '确定要清空当前默认对话的所有聊天记录吗？此操作不可撤销。' : '确定要清空当前对话的聊天记录吗？')
+        : (isDefault ? 'Clear all messages in your General Chat (including cloud history)? This cannot be undone.' : 'Clear all messages in this conversation?'),
+      confirmText: language === 'zh' ? '清空' : 'Clear'
+    })
+    if (!ok) return
 
-    setMessages([welcomeMessage])
+    if (streamingSessionIdRef.current === targetSessionId) {
+      abortControllerRef.current?.abort()
+    }
+
+    updateSessionMessages(targetSessionId, [welcomeMessageRef.current])
     if (isDefault) {
-      safelyPersistChat(legacyChatKey, [welcomeMessage])
+      lastCloudWriteRef.current = Date.now()
+      safelyPersistChat(legacyChatKey, [welcomeMessageRef.current])
       try {
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) return
@@ -497,7 +703,7 @@ export default function AIHelperPage({ role = 'student' }) {
         if (!isManager && user.user_metadata?.axon_ai_chats !== undefined) {
           await supabase.auth.updateUser({ data: { axon_ai_chats: null } }).catch(() => {})
         }
-      } catch (e) {}
+      } catch (_) {}
     }
   }
 
@@ -529,7 +735,6 @@ export default function AIHelperPage({ role = 'student' }) {
         ctx.drawImage(img, 0, 0, width, height)
         const dataUrl = canvas.toDataURL('image/jpeg', 0.8)
 
-        // Storage thumbnail (640px @ 0.75) ensuring clear chat display while keeping localStorage lightweight
         const thumbCanvas = document.createElement('canvas')
         const thumbMax = 640
         let tw = img.width
@@ -569,6 +774,8 @@ export default function AIHelperPage({ role = 'student' }) {
   function handleImageSelect(e) {
     const file = e.target.files?.[0]
     if (file) processImageFile(file)
+    // Reset so selecting the same file again still fires onChange
+    e.target.value = ''
   }
 
   function handlePaste(e) {
@@ -608,8 +815,13 @@ export default function AIHelperPage({ role = 'student' }) {
   }
 
   async function startVoiceRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showToast(t('ai.voiceError') || 'Voice recording is not supported in this browser.', 'error')
+      return
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
       const mediaRecorder = new MediaRecorder(stream)
       mediaRecorderRef.current = mediaRecorder
       audioChunksRef.current = []
@@ -622,6 +834,7 @@ export default function AIHelperPage({ role = 'student' }) {
 
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach(track => track.stop())
+        mediaStreamRef.current = null
         const audioBlob = new Blob(audioChunksRef.current, { type: mediaRecorder.mimeType || 'audio/webm' })
         if (audioBlob.size === 0) return
 
@@ -637,7 +850,7 @@ export default function AIHelperPage({ role = 'student' }) {
                   setInput(prev => prev ? `${prev.trim()} ${text.trim()}` : text.trim())
                   requestAnimationFrame(() => textareaRef.current?.focus())
                 }
-              } catch (err) {
+              } catch (_) {
                 showToast(t('ai.voiceError') || 'Could not transcribe voice.', 'error')
               } finally {
                 setIsTranscribing(false)
@@ -647,14 +860,14 @@ export default function AIHelperPage({ role = 'student' }) {
             }
           }
           reader.readAsDataURL(audioBlob)
-        } catch (e) {
+        } catch (_) {
           setIsTranscribing(false)
         }
       }
 
       mediaRecorder.start()
       setIsRecording(true)
-    } catch (err) {
+    } catch (_) {
       showToast(t('ai.voiceError') || 'Microphone access denied or unavailable.', 'error')
     }
   }
@@ -666,14 +879,20 @@ export default function AIHelperPage({ role = 'student' }) {
     }
   }
 
+  function stopGenerating() {
+    abortControllerRef.current?.abort()
+  }
+
   useEffect(() => {
     safelyPersistSessions(sessionsKey, sessions)
     const def = sessions.find(s => s.id === 'default')
-    if (def) safelyPersistChat(legacyChatKey, def.messages || [welcomeMessage])
+    if (def) safelyPersistChat(legacyChatKey, def.messages || [welcomeMessageRef.current])
   }, [sessions, sessionsKey, legacyChatKey])
 
+  // Only toggle mobile keyboard-open class on mobile viewports
   useEffect(() => {
-    if (focused) {
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768
+    if (focused && isMobile) {
       document.body.classList.add('keyboard-open')
     } else {
       document.body.classList.remove('keyboard-open')
@@ -690,8 +909,6 @@ export default function AIHelperPage({ role = 'student' }) {
   }
 
   function handleTextareaBlur() {
-    // Delay unfocus layout changes slightly so tapping Send/Upload/Mic on mobile
-    // fires onClick before the composer shifts position.
     if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
     blurTimeoutRef.current = setTimeout(() => {
       setFocused(false)
@@ -709,12 +926,15 @@ export default function AIHelperPage({ role = 'student' }) {
     setSelectedImage(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
 
-    if (ta) {
+    if (ta && window.innerWidth < 768) {
       ta.blur()
     }
 
+    const targetSessionId = resolvedActiveSessionId
+    const targetSession = activeSession
     const safeUserText = userText || (imgData ? '[Attached Study Image / Diagram]' : '[Message]')
     const newMsg = {
+      id: makeMsgId(),
       role: 'user',
       content: safeUserText,
       timestamp: new Date(),
@@ -722,24 +942,32 @@ export default function AIHelperPage({ role = 'student' }) {
       storageImage: imgData ? imgData.storageThumbnail : undefined
     }
 
-    const targetSessionId = activeSessionId
-    const isGenericTitle = !activeSession?.subject && ['General Chat', 'New Chat', '新对话'].includes(activeSession?.title)
+    const isGenericTitle = !targetSession?.subject && ['General Chat', 'New Chat', 'Untitled Chat', '新对话'].includes(targetSession?.title)
     if (isGenericTitle && userText) {
       const nextTitle = deriveSessionTitle(userText)
       setSessions(prev => prev.map(s => s.id === targetSessionId ? { ...s, title: nextTitle } : s))
     }
 
     const historySnapshot = messages
-    setMessages(prev => [...prev, newMsg])
-    saveMessageToCloud(newMsg)
+    updateSessionMessages(targetSessionId, prev => [...prev, newMsg])
+    saveMessageToCloud(newMsg, targetSessionId)
+
+    const controller = new AbortController()
+    abortControllerRef.current = controller
     setLoading(true)
+    setStreamingSessionId(targetSessionId)
     setStreamingContent('')
 
     try {
       let answer = ''
       const baseContext = await buildUserContext()
-      const subjectContext = activeSession?.subject
-        ? `\n\n=== ACTIVE CHAT TOPIC ===\nFocus this conversation on subject/topic: ${activeSession.subject}\n`
+      if (controller.signal.aborted) {
+        const abortErr = new Error('Aborted')
+        abortErr.name = 'AbortError'
+        throw abortErr
+      }
+      const subjectContext = targetSession?.subject
+        ? `\n\n=== ACTIVE CHAT TOPIC ===\nFocus this conversation on subject/topic: ${targetSession.subject}\n`
         : ''
       const context = `${baseContext}${subjectContext}`
       if (imgData) {
@@ -753,11 +981,10 @@ export default function AIHelperPage({ role = 'student' }) {
       } else {
         answer = await askGroqStream(userText, context, historySnapshot, (partial) => {
           setStreamingContent(partial)
-        })
+        }, { signal: controller.signal })
       }
       setStreamingContent('')
 
-      // Execute autonomous account actions requested by user (hold destructive delete_* for confirmation)
       const { data: { user: currentUser } } = await supabase.auth.getUser()
       const actionResults = await parseAndExecuteActions(answer, currentUser, {
         image_url: imgData?.storageThumbnail || null,
@@ -781,32 +1008,52 @@ export default function AIHelperPage({ role = 'student' }) {
           showToast(successes.length === 1 ? successes[0].message : `Successfully recorded ${successes.length} items to your account!`, 'success')
         }
         if (pending.length > 0) {
-          showToast('Please confirm the delete action below.', 'info')
+          showToast(language === 'zh' ? '请在下方确认删除操作。' : 'Please confirm the delete action below.', 'info')
         }
       }
 
       const assistantMsg = {
+        id: makeMsgId(),
         role: 'assistant',
         content: answer,
         timestamp: new Date(),
+        fromStream: !imgData,
         ...(executed.length > 0 || pendingConfirm.length > 0
           ? { actionMeta: { executed, pendingConfirm } }
           : {})
       }
-      setMessages(prev => [...prev, assistantMsg])
-      saveMessageToCloud(assistantMsg)
+      updateSessionMessages(targetSessionId, prev => [...prev, assistantMsg])
+      saveMessageToCloud(assistantMsg, targetSessionId)
     } catch (err) {
+      if (err?.name === 'AbortError') {
+        const partial = stripStreamingActionTags(streamingContentRef.current || '').trim()
+        if (partial) {
+          const stoppedMsg = {
+            id: makeMsgId(),
+            role: 'assistant',
+            content: partial,
+            timestamp: new Date(),
+            fromStream: true
+          }
+          updateSessionMessages(targetSessionId, prev => [...prev, stoppedMsg])
+          saveMessageToCloud(stoppedMsg, targetSessionId)
+        }
+        return
+      }
       console.warn('AI Helper chat error:', err)
-      const friendlyNotice = t('ai.memoryLimitReached') || (
-        language === 'zh'
-          ? '可以先尝试点击右上角的 **垃圾桶图标 🗑️（清空聊天）** 释放记忆试试～\n\n如果清空后还是不能用，非常抱歉！🥹 因为 Axon 是一款完全免费向大家开放的学习平台，我们能提供的免费 AI 算力与请求额度确实有限。如果遇到使用高峰导致限额，请**稍等 3～5 分钟**后再试，非常感谢你的包容与体谅！✨'
-          : "You can try tapping the **trash icon 🗑️ (Clear chat)** in the top right corner to reset my memory~\n\nIf it still doesn't work, we're really sorry! 🥹 Since Axon is a completely free study companion, our free AI computing resources and rate limits are limited. If peak usage limit has been reached, please **wait 3–5 minutes** and try again. Thank you so much for your kind patience and understanding! ✨"
-      )
-      const assistantMsg = { role: 'assistant', content: friendlyNotice, timestamp: new Date() }
-      setMessages(prev => [...prev, assistantMsg])
-      saveMessageToCloud(assistantMsg)
+      const friendlyNotice = formatAIErrorNotice(err, language, t)
+      const errorMsg = {
+        id: makeMsgId(),
+        role: 'assistant',
+        content: friendlyNotice,
+        timestamp: new Date(),
+        isError: true
+      }
+      updateSessionMessages(targetSessionId, prev => [...prev, errorMsg])
     } finally {
+      abortControllerRef.current = null
       setStreamingContent('')
+      setStreamingSessionId(null)
       setLoading(false)
     }
   }
@@ -818,32 +1065,50 @@ export default function AIHelperPage({ role = 'student' }) {
     }
   }
 
-  async function handleConfirmPendingAction(msgIndex, pendingIndex) {
-    const targetMsg = messages[msgIndex]
+  function markBusy(key, busy) {
+    setBusyActionKeys(prev => {
+      const next = new Set(prev)
+      if (busy) next.add(key)
+      else next.delete(key)
+      return next
+    })
+  }
+
+  async function handleConfirmPendingAction(sessionId, msgIndex, pendingIndex) {
+    const busyKey = `${sessionId}:${msgIndex}:confirm:${pendingIndex}`
+    if (busyActionKeys.has(busyKey)) return
+
+    const sess = sessionsRef.current.find(s => s.id === sessionId)
+    const targetMsg = sess?.messages?.[msgIndex]
     const pendingItem = targetMsg?.actionMeta?.pendingConfirm?.[pendingIndex]
     if (!pendingItem?.action) return
 
-    const { data: { user: currentUser } } = await supabase.auth.getUser()
-    const res = await executeAccountAction(pendingItem.action, currentUser)
-    if (res.success) {
-      showToast(res.message || 'Action completed', 'success')
-      setMessages(prev => prev.map((m, idx) => {
-        if (idx !== msgIndex || !m.actionMeta) return m
-        return {
-          ...m,
-          actionMeta: {
-            executed: [...(m.actionMeta.executed || []), res],
-            pendingConfirm: (m.actionMeta.pendingConfirm || []).filter((_, pIdx) => pIdx !== pendingIndex)
+    markBusy(busyKey, true)
+    try {
+      const { data: { user: currentUser } } = await supabase.auth.getUser()
+      const res = await executeAccountAction(pendingItem.action, currentUser)
+      if (res.success) {
+        showToast(res.message || 'Action completed', 'success')
+        updateSessionMessages(sessionId, prev => prev.map((m, idx) => {
+          if (idx !== msgIndex || !m.actionMeta) return m
+          return {
+            ...m,
+            actionMeta: {
+              executed: [...(m.actionMeta.executed || []), res],
+              pendingConfirm: (m.actionMeta.pendingConfirm || []).filter((_, pIdx) => pIdx !== pendingIndex)
+            }
           }
-        }
-      }))
-    } else {
-      showToast(res.error || 'Could not complete action', 'error')
+        }))
+      } else {
+        showToast(res.error || 'Could not complete action', 'error')
+      }
+    } finally {
+      markBusy(busyKey, false)
     }
   }
 
-  function handleDismissPendingAction(msgIndex, pendingIndex) {
-    setMessages(prev => prev.map((m, idx) => {
+  function handleDismissPendingAction(sessionId, msgIndex, pendingIndex) {
+    updateSessionMessages(sessionId, prev => prev.map((m, idx) => {
       if (idx !== msgIndex || !m.actionMeta) return m
       return {
         ...m,
@@ -855,34 +1120,47 @@ export default function AIHelperPage({ role = 'student' }) {
     }))
   }
 
-  async function handleUndoExecutedActions(msgIndex) {
-    const targetMsg = messages[msgIndex]
+  async function handleUndoExecutedActions(sessionId, msgIndex) {
+    const busyKey = `${sessionId}:${msgIndex}:undo`
+    if (busyActionKeys.has(busyKey)) return
+
+    const sess = sessionsRef.current.find(s => s.id === sessionId)
+    const targetMsg = sess?.messages?.[msgIndex]
     const executed = targetMsg?.actionMeta?.executed || []
     const undoable = executed.filter(item => !item.undone && !item.duplicate && ['add_class', 'add_exam', 'add_assignment', 'add_reminder', 'log_diet'].includes(item.type))
     if (undoable.length === 0) return
 
-    const { data: { user: currentUser } } = await supabase.auth.getUser()
-    let undoneCount = 0
-    for (const item of undoable) {
-      const res = await undoAccountAction(item, currentUser)
-      if (res.success) undoneCount++
-    }
-    if (undoneCount > 0) {
-      showToast(`Undid ${undoneCount} action${undoneCount > 1 ? 's' : ''}.`, 'success')
-      setMessages(prev => prev.map((m, idx) => {
-        if (idx !== msgIndex || !m.actionMeta) return m
-        return {
-          ...m,
-          actionMeta: {
-            ...m.actionMeta,
-            executed: (m.actionMeta.executed || []).map(item =>
-              undoable.includes(item) ? { ...item, undone: true } : item
-            )
-          }
+    markBusy(busyKey, true)
+    try {
+      const { data: { user: currentUser } } = await supabase.auth.getUser()
+      let undoneCount = 0
+      const undoneSet = new Set()
+      for (const item of undoable) {
+        const res = await undoAccountAction(item, currentUser)
+        if (res.success) {
+          undoneCount++
+          undoneSet.add(item)
         }
-      }))
-    } else {
-      showToast('Could not undo action.', 'error')
+      }
+      if (undoneCount > 0) {
+        showToast(`Undid ${undoneCount} action${undoneCount > 1 ? 's' : ''}.`, 'success')
+        updateSessionMessages(sessionId, prev => prev.map((m, idx) => {
+          if (idx !== msgIndex || !m.actionMeta) return m
+          return {
+            ...m,
+            actionMeta: {
+              ...m.actionMeta,
+              executed: (m.actionMeta.executed || []).map(item =>
+                undoneSet.has(item) ? { ...item, undone: true } : item
+              )
+            }
+          }
+        }))
+      } else {
+        showToast('Could not undo action.', 'error')
+      }
+    } finally {
+      markBusy(busyKey, false)
     }
   }
 
@@ -910,318 +1188,439 @@ export default function AIHelperPage({ role = 'student' }) {
     return ''
   }
 
+  const isActiveSessionStreaming = loading && streamingSessionId === resolvedActiveSessionId
+  const headerTitle = isManager
+    ? (language === 'zh' ? '管理端 AI 助手' : 'Manager AI Assistant')
+    : t('ai.title')
+  const showActiveTopicBadge = Boolean(
+    activeSession && (activeSession.subject || (activeSession.id !== 'default' && activeSession.title))
+  )
+  const headerSubtitle = isManager
+    ? (language === 'zh' ? '查询学生档案、打卡、工单与学情数据' : 'Query student records, check-ins, feedback, and reports')
+    : t('ai.subtitle')
+
   return (
     <>
-      <SEO title="AI Helper | Axon" description="Get instant answers, concept explanations, and revision schedules from your personal AI academic tutor." />
-      <main className="ai-helper-shell scrollbar-hide flex h-full flex-1 flex-col overflow-hidden pt-safe md:h-full md:flex-row md:gap-5 md:overflow-hidden md:p-6" style={{ background: 'var(--bg-primary)' }}>
-      <aside className="ai-helper-panel card hidden w-68 shrink-0 md:flex md:flex-col md:h-full md:overflow-hidden">
-        <div className="mb-3 flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
-          <button
-            type="button"
-            onClick={() => setSidebarTab('chats')}
-            className={`flex-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${sidebarTab === 'chats' ? 'bg-theme-500 text-white' : 'text-slate-400 hover:text-white'}`}
-          >
-            {language === 'zh' ? '对话列表' : 'Chats'} ({sessions.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSidebarTab('actions')}
-            className={`flex-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${sidebarTab === 'actions' ? 'bg-theme-500 text-white' : 'text-slate-400 hover:text-white'}`}
-          >
-            {t('ai.quickActions')}
-          </button>
-        </div>
-
-        {sidebarTab === 'chats' ? (
-          <div className="flex min-h-0 flex-1 flex-col">
+      <SEO
+        title={isManager ? 'Manager AI Assistant | Axon' : 'AI Helper | Axon'}
+        description="Get instant answers, concept explanations, and revision schedules from your personal AI academic tutor."
+      />
+      {ConfirmDialog}
+      <main className="ai-helper-shell scrollbar-hide flex h-full min-w-0 flex-1 flex-col overflow-hidden pt-safe lg:flex-row lg:gap-5 lg:p-6" style={{ background: 'var(--bg-primary)' }}>
+        <aside className="ai-helper-panel card hidden w-64 shrink-0 lg:flex lg:h-full lg:flex-col lg:overflow-hidden xl:w-72">
+          <div className="mb-3 flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
             <button
               type="button"
-              onClick={() => createNewSession()}
-              className="btn-primary mb-3 w-full justify-center py-2 text-xs"
+              onClick={() => setSidebarTab('chats')}
+              className={`!min-h-0 !min-w-0 flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+                sidebarTab === 'chats' ? 'bg-theme-500 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+              }`}
             >
-              <MessageSquarePlus className="h-4 w-4" />
-              <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
+              {language === 'zh' ? '对话列表' : 'Chats'} ({sessions.length})
             </button>
-            <div className="flex-1 space-y-1.5 overflow-y-auto scrollbar-hide pr-0.5">
-              {sessions.map(sess => {
-                const isActive = sess.id === activeSession?.id
-                return (
-                  <div
-                    key={sess.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setActiveSessionId(sess.id)}
-                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setActiveSessionId(sess.id) }}
-                    className={`group flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition-all cursor-pointer ${
-                      isActive
-                        ? 'border-theme-500/40 bg-theme-500/15 text-white'
-                        : 'border-transparent bg-white/[0.02] text-slate-300 hover:border-white/10 hover:bg-white/5'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <MessageSquare className="h-3.5 w-3.5 shrink-0 text-theme-400" />
-                        <p className="truncate font-medium">{sess.title}</p>
-                      </div>
-                      {sess.subject && (
-                        <span className="mt-1 inline-block rounded-md bg-theme-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-theme-300">
-                          {sess.subject}
-                        </span>
-                      )}
-                    </div>
-                    {sessions.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={e => deleteSession(sess.id, e)}
-                        aria-label={`Delete conversation ${sess.title}`}
-                        className="opacity-0 group-hover:opacity-100 rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition-all"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarTab('actions')}
+              className={`!min-h-0 !min-w-0 flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+                sidebarTab === 'actions' ? 'bg-theme-500 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {t('ai.quickActions')}
+            </button>
           </div>
-        ) : (
-          <div className="flex-1 space-y-2 overflow-y-auto scrollbar-hide">
-            {quickActions.map(action => (
+
+          {sidebarTab === 'chats' ? (
+            <div className="flex min-h-0 flex-1 flex-col">
               <button
-                key={action.id || action.tKey || action.desktop}
-                className="ai-action-button btn-ghost w-full justify-start text-left text-sm"
-                onClick={() => fillPrompt(getActionPrompt(action))}
+                type="button"
+                onClick={() => createNewSession()}
+                className="btn-primary !min-h-0 mb-3 w-full shrink-0 justify-center py-2.5 text-xs"
               >
-                <action.icon className="h-4 w-4 text-theme-300" />
-                <span>{getActionDesktopLabel(action)}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </aside>
-
-      <section
-        className={`ai-chatbox relative flex min-h-0 flex-1 flex-col overflow-hidden md:card md:p-0 ${isDragging ? 'ring-2 ring-theme-400/70' : ''}`}
-        onPaste={handlePaste}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <header className="ai-chat-header flex shrink-0 items-center justify-between border-b px-4 py-3 md:px-5 md:py-4" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-theme-500 to-purple-600 text-white shadow-lg shadow-theme-500/20">
-              <Bot className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="truncate font-heading text-base font-bold md:text-xl">{t('ai.title')}</h1>
-              <p className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>{t('ai.subtitle')}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              className="md:hidden min-h-0 min-w-0 rounded-xl p-2 text-sm text-slate-300 transition-colors hover:bg-white/5"
-              onClick={() => setSessionsDrawerOpen(true)}
-              aria-label="Open conversations"
-              title="Conversations"
-            >
-              <PanelLeftOpen className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              className="min-h-0 min-w-0 rounded-xl p-2 text-sm text-theme-300 transition-colors hover:bg-theme-500/15"
-              onClick={() => createNewSession()}
-              aria-label="New chat"
-              title={language === 'zh' ? '新建对话' : 'New chat'}
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-            </button>
-            <button className="ai-clear-button min-h-0 min-w-0 rounded-xl p-2 text-sm transition-colors hover:bg-white/5" style={{ color: 'var(--text-muted)' }} onClick={clearChatHistory} aria-label="Clear chat" title="Clear chat history">
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-        </header>
-
-        {sessionsDrawerOpen && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:hidden" onClick={() => setSessionsDrawerOpen(false)}>
-            <div className="absolute inset-x-0 bottom-0 max-h-[70vh] rounded-t-2xl border-t border-white/10 bg-[#0F172A] p-4 pb-safe flex flex-col" onClick={e => e.stopPropagation()}>
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="font-heading text-sm font-bold text-white">{language === 'zh' ? '对话列表' : 'Conversations'}</h3>
-                <button type="button" onClick={() => setSessionsDrawerOpen(false)} aria-label="Close conversations" className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <button type="button" onClick={() => createNewSession()} className="btn-primary mb-3 w-full justify-center py-2 text-xs">
-                <MessageSquarePlus className="h-4 w-4" />
+                <MessageSquarePlus className="h-4 w-4 shrink-0" />
                 <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
               </button>
-              <div className="flex-1 space-y-1.5 overflow-y-auto">
-                {sessions.map(sess => (
-                  <div
-                    key={sess.id}
-                    onClick={() => { setActiveSessionId(sess.id); setSessionsDrawerOpen(false) }}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs ${
-                      sess.id === activeSession?.id ? 'border-theme-500/40 bg-theme-500/15 text-white' : 'border-white/5 bg-white/[0.02] text-slate-300'
-                    }`}
-                  >
-                    <span className="truncate font-medium">{sess.title}</span>
-                    {sessions.length > 1 && (
-                      <button type="button" onClick={e => deleteSession(sess.id, e)} aria-label={`Delete ${sess.title}`} className="rounded-lg p-1 text-slate-400 hover:text-rose-300">
-                        <Trash2 className="h-3.5 w-3.5" />
+              <div className="flex-1 space-y-1.5 overflow-y-auto scrollbar-hide pr-0.5">
+                {sessions.map(sess => {
+                  const isActive = sess.id === resolvedActiveSessionId
+                  const isSessStreaming = loading && streamingSessionId === sess.id
+                  return (
+                    <div
+                      key={sess.id}
+                      className={`group flex items-center gap-1.5 rounded-xl border px-2.5 py-2 transition-all ${
+                        isActive
+                          ? 'border-theme-500/40 bg-theme-500/15 text-white'
+                          : 'border-transparent bg-white/[0.02] text-slate-300 hover:border-white/10 hover:bg-white/5'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveSessionId(sess.id)}
+                        className="!min-h-0 !min-w-0 flex min-w-0 flex-1 flex-col items-start text-left text-xs"
+                      >
+                        <div className="flex w-full min-w-0 items-center gap-1.5">
+                          <MessageSquare className="h-3.5 w-3.5 shrink-0 text-theme-400" />
+                          <span className="truncate font-medium">{sess.title}</span>
+                          {isSessStreaming && (
+                            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-theme-300" />
+                          )}
+                        </div>
+                        {sess.subject && (
+                          <span className="mt-1 inline-block max-w-full truncate rounded-md bg-theme-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-theme-300">
+                            {sess.subject}
+                          </span>
+                        )}
                       </button>
-                    )}
-                  </div>
-                ))}
+                      {sessions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={e => deleteSession(sess.id, e)}
+                          aria-label={`Delete conversation ${sess.title}`}
+                          title={language === 'zh' ? '删除对话' : 'Delete conversation'}
+                          className={`!min-h-0 !min-w-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-all hover:bg-rose-500/15 hover:text-rose-300 focus:opacity-100 ${
+                            isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                          }`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="flex-1 space-y-2 overflow-y-auto scrollbar-hide pr-0.5">
+              {quickActions.map(action => (
+                <button
+                  key={action.id || action.tKey || action.desktop}
+                  type="button"
+                  className="ai-action-button btn-ghost !min-h-0 w-full justify-start px-3 py-2.5 text-left text-xs font-medium"
+                  onClick={() => fillPrompt(getActionPrompt(action))}
+                >
+                  <action.icon className="h-4 w-4 shrink-0 text-theme-300" />
+                  <span className="truncate">{getActionDesktopLabel(action)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </aside>
 
-        <div className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3.5 md:px-5 md:py-5">
-          <div className="flex-1" />
-          {loading && (streamingContent ? <StreamingMessage content={streamingContent} /> : <TypingIndicator />)}
-          {[...messages].reverse().map((msg, i) => {
-            const msgIndex = messages.length - 1 - i
-            return (
-              <Message
-                key={`msg-${msgIndex}`}
-                msg={msg}
-                onConfirmPending={pIdx => handleConfirmPendingAction(msgIndex, pIdx)}
-                onDismissPending={pIdx => handleDismissPendingAction(msgIndex, pIdx)}
-                onUndo={() => handleUndoExecutedActions(msgIndex)}
-                onNavigate={path => navigate(path)}
-              />
-            )
-          })}
-        </div>
-
-        <div className="ai-composer-wrap shrink-0 border-t backdrop-blur-xl md:border-0" style={{ borderColor: 'var(--border)' }}>
-          {!focused && (
-            <div className="ai-chip-rail scrollbar-hide overflow-x-auto px-4 pb-2 pt-3 md:hidden">
-              <div className="flex w-max gap-2">
-                {quickActions.map(action => (
-                  <button
-                    key={action.id || action.tKey || action.mobile}
-                    onClick={() => fillPrompt(getActionPrompt(action))}
-                    className="ai-action-chip flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
-                    style={{ minHeight: '34px', minWidth: 'auto' }}
-                  >
-                    <action.icon className="h-3.5 w-3.5" />
-                    <span>{getActionMobileLabel(action)}</span>
-                  </button>
-                ))}
+        <section
+          className={`ai-chatbox relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:card lg:p-0 ${isDragging ? 'ring-2 ring-theme-400/80' : ''}`}
+          onPaste={handlePaste}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {isDragging && (
+            <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm">
+              <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-theme-400 bg-theme-500/15 px-6 py-5 text-theme-200 shadow-xl">
+                <ImagePlus className="h-7 w-7 text-theme-300" />
+                <p className="text-sm font-semibold">
+                  {language === 'zh' ? '松开即可上传图片分析' : 'Drop image to analyze'}
+                </p>
               </div>
             </div>
           )}
 
-          <div className={`ai-composer transition-all duration-300 ease-out px-4 md:p-3 ${
-            focused ? 'pb-[calc(10px+env(safe-area-inset-bottom))] pt-1' : 'pb-[calc(82px+env(safe-area-inset-bottom))] pt-1 md:pb-3'
-          }`}>
-            {selectedImage && (
-              <div className="mb-2 relative h-16 w-16 overflow-hidden rounded-lg border border-white/20 shadow-md">
-                <img src={selectedImage.url} alt={selectedImage.file?.name ? `Study document preview: ${selectedImage.file.name}` : "Study document or notes preview"} className="h-full w-full object-cover" />
-                <button 
-                  onClick={removeImage} 
-                  className="absolute right-1 top-1 flex h-5 w-5 min-h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-md transition-colors hover:bg-black"
-                  style={{ padding: 0 }}
-                >
-                  <X className="h-3 w-3 shrink-0" />
-                </button>
+          <header className="ai-chat-header flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3 md:px-5 md:py-3.5" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-theme-500 to-purple-600 text-white shadow-lg shadow-theme-500/20">
+                <Bot className="h-5 w-5" />
               </div>
-            )}
-            {isRecording && (
-              <div className="mb-2 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 shadow-sm animate-pulse">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
-                  <span>{t('ai.voiceListening')}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h1 className="truncate font-heading text-base font-bold md:text-lg">{headerTitle}</h1>
+                  {showActiveTopicBadge && (
+                    <span className="inline-flex max-w-[140px] shrink-0 items-center truncate rounded-full border border-theme-500/30 bg-theme-500/15 px-2 py-0.5 text-[11px] font-semibold text-theme-300">
+                      {activeSession.subject || activeSession.title}
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>{headerSubtitle}</p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                className="lg:hidden !min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm text-slate-300 transition-colors hover:bg-white/10"
+                onClick={() => setSessionsDrawerOpen(true)}
+                aria-label="Open conversations"
+                title={language === 'zh' ? '对话列表' : 'Conversations'}
+              >
+                <PanelLeftOpen className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                className="!min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm text-theme-300 transition-colors hover:bg-theme-500/15"
+                onClick={() => createNewSession()}
+                aria-label="New chat"
+                title={language === 'zh' ? '新建对话' : 'New chat'}
+              >
+                <MessageSquarePlus className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                className="ai-clear-button !min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10"
+                style={{ color: 'var(--text-muted)' }}
+                onClick={clearChatHistory}
+                aria-label="Clear chat"
+                title={t('ai.clearChat') || 'Clear chat history'}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </header>
+
+          {sessionsDrawerOpen && (
+            <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden" onClick={() => setSessionsDrawerOpen(false)}>
+              <div className="absolute inset-x-0 bottom-0 flex max-h-[70vh] flex-col rounded-t-2xl border-t border-white/10 bg-[#0F172A] p-4 pb-safe" onClick={e => e.stopPropagation()}>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="font-heading text-sm font-bold text-white">
+                    {language === 'zh' ? '对话列表' : 'Conversations'} ({sessions.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setSessionsDrawerOpen(false)}
+                    aria-label="Close conversations"
+                    className="!min-h-0 !min-w-0 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
                 <button
                   type="button"
-                  onClick={stopVoiceRecording}
-                  className="rounded-lg bg-red-500 px-2.5 py-1 text-white hover:bg-red-600 transition-colors"
+                  onClick={() => createNewSession()}
+                  className="btn-primary !min-h-0 mb-3 w-full shrink-0 justify-center py-2.5 text-xs"
                 >
-                  Stop
+                  <MessageSquarePlus className="h-4 w-4" />
+                  <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
                 </button>
+                <div className="flex-1 space-y-1.5 overflow-y-auto">
+                  {sessions.map(sess => {
+                    const isActive = sess.id === resolvedActiveSessionId
+                    return (
+                      <div
+                        key={sess.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                          isActive
+                            ? 'border-theme-500/40 bg-theme-500/15 text-white'
+                            : 'border-white/5 bg-white/[0.02] text-slate-300'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => { setActiveSessionId(sess.id); setSessionsDrawerOpen(false) }}
+                          className="!min-h-0 !min-w-0 flex min-w-0 flex-1 flex-col items-start py-0.5 text-left"
+                        >
+                          <div className="flex w-full min-w-0 items-center gap-1.5">
+                            <MessageSquare className="h-3.5 w-3.5 shrink-0 text-theme-400" />
+                            <span className="truncate font-medium">{sess.title}</span>
+                          </div>
+                          {sess.subject && (
+                            <span className="mt-1 inline-block rounded-md bg-theme-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-theme-300">
+                              {sess.subject}
+                            </span>
+                          )}
+                        </button>
+                        {sessions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={e => deleteSession(sess.id, e)}
+                            aria-label={`Delete ${sess.title}`}
+                            className="!min-h-0 !min-w-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div
+            ref={messageListRef}
+            className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3.5 md:px-5 md:py-5"
+          >
+            <div className="flex-1" />
+            {isActiveSessionStreaming && (streamingContent ? <StreamingMessage content={streamingContent} /> : <TypingIndicator />)}
+            {[...messages].reverse().map((msg, i) => {
+              const msgIndex = messages.length - 1 - i
+              const undoBusy = busyActionKeys.has(`${resolvedActiveSessionId}:${msgIndex}:undo`)
+              return (
+                <Message
+                  key={msg.id || `${resolvedActiveSessionId}-msg-${msgIndex}`}
+                  msg={msg}
+                  isManager={isManager}
+                  undoBusy={undoBusy}
+                  isPendingBusy={pIdx => busyActionKeys.has(`${resolvedActiveSessionId}:${msgIndex}:confirm:${pIdx}`)}
+                  onConfirmPending={pIdx => handleConfirmPendingAction(resolvedActiveSessionId, msgIndex, pIdx)}
+                  onDismissPending={pIdx => handleDismissPendingAction(resolvedActiveSessionId, msgIndex, pIdx)}
+                  onUndo={() => handleUndoExecutedActions(resolvedActiveSessionId, msgIndex)}
+                  onNavigate={path => navigate(path)}
+                />
+              )
+            })}
+          </div>
+
+          <div className="ai-composer-wrap shrink-0 border-t backdrop-blur-xl lg:border-0" style={{ borderColor: 'var(--border)' }}>
+            {!focused && (
+              <div className="ai-chip-rail scrollbar-hide overflow-x-auto px-4 pb-2 pt-3 lg:hidden">
+                <div className="flex w-max gap-2">
+                  {quickActions.map(action => (
+                    <button
+                      key={action.id || action.tKey || action.mobile}
+                      type="button"
+                      onClick={() => fillPrompt(getActionPrompt(action))}
+                      className="ai-action-chip !min-h-0 !min-w-0 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
+                      style={{ minHeight: '34px' }}
+                    >
+                      <action.icon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{getActionMobileLabel(action)}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
-            {isTranscribing && (
-              <div className="mb-2 flex items-center gap-2 rounded-xl border border-purple-500/30 bg-purple-500/10 px-3.5 py-2 text-xs font-medium text-purple-300 shadow-sm">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-purple-400" />
-                <span>{t('ai.voiceTranscribing')}</span>
-              </div>
-            )}
-            <div className={`ai-input-frame flex items-end gap-2 rounded-[1.35rem] border p-1.5 transition-all duration-300 ${
-              focused ? 'is-focused' : ''
+
+            <div className={`ai-composer transition-all duration-200 ease-out px-4 md:p-3 ${
+              focused ? 'pb-[calc(10px+env(safe-area-inset-bottom))] pt-1' : 'pb-[calc(82px+env(safe-area-inset-bottom))] pt-1 md:pb-3'
             }`}>
-              <button
-                type="button"
-                className="mb-1 ml-1 flex h-8 w-8 min-h-[32px] min-w-[32px] shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
-                onClick={() => fileInputRef.current?.click()}
-                onPointerDown={e => e.preventDefault()}
-                onMouseDown={e => e.preventDefault()}
-                title="Upload Image"
-              >
-                <ImagePlus className="h-4 w-4 shrink-0" />
-              </button>
-              <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleImageSelect} />
-              
-              <textarea
-                ref={textareaRef}
-                className="scrollbar-hide flex-1 resize-none border-0 bg-transparent px-1 py-2.5 text-base outline-none shadow-none transition-colors duration-200 focus:border-0 focus:ring-0 focus:shadow-none"
-                style={{ color: 'var(--text-primary)', maxHeight: '128px', height: '42px' }}
-                placeholder={t('ai.placeholder')}
-                rows={1}
-                value={input}
-                onChange={e => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onFocus={handleTextareaFocus}
-                onBlur={handleTextareaBlur}
-              />
-              <button
-                type="button"
-                className={`mb-1 mr-0.5 flex h-9 w-9 min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-xl transition-all duration-200 ${
-                  isRecording
-                    ? 'bg-red-500 text-white shadow-lg shadow-red-500/40 animate-pulse'
-                    : isTranscribing
-                    ? 'text-purple-400 bg-purple-500/10'
-                    : 'text-slate-400 hover:bg-white/10 hover:text-white'
-                }`}
-                onClick={isRecording ? stopVoiceRecording : startVoiceRecording}
-                onPointerDown={e => e.preventDefault()}
-                onMouseDown={e => e.preventDefault()}
-                disabled={isTranscribing || loading}
-                title={t('ai.voiceRecord')}
-              >
-                {isTranscribing ? (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                ) : isRecording ? (
-                  <Square className="h-3.5 w-3.5 shrink-0 fill-white" />
+              {selectedImage && (
+                <div className="relative mb-2 h-16 w-16 overflow-hidden rounded-lg border border-white/20 shadow-md">
+                  <img
+                    src={selectedImage.url}
+                    alt={selectedImage.file?.name ? `Study document preview: ${selectedImage.file.name}` : 'Study document or notes preview'}
+                    className="h-full w-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={removeImage}
+                    aria-label={language === 'zh' ? '移除图片' : 'Remove image'}
+                    className="!min-h-0 !min-w-0 absolute right-1 top-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-md transition-colors hover:bg-black"
+                    style={{ padding: 0 }}
+                  >
+                    <X className="h-3 w-3 shrink-0" />
+                  </button>
+                </div>
+              )}
+              {isRecording && (
+                <div className="mb-2 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 shadow-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
+                    <span>{t('ai.voiceListening')}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={stopVoiceRecording}
+                    className="!min-h-0 !min-w-0 rounded-lg bg-red-500 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-red-600"
+                  >
+                    {language === 'zh' ? '停止' : 'Stop'}
+                  </button>
+                </div>
+              )}
+              {isTranscribing && (
+                <div className="mb-2 flex items-center gap-2 rounded-xl border border-purple-500/30 bg-purple-500/10 px-3.5 py-2 text-xs font-medium text-purple-300 shadow-sm">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-purple-400" />
+                  <span>{t('ai.voiceTranscribing')}</span>
+                </div>
+              )}
+              <div className={`ai-input-frame flex items-end gap-1.5 rounded-[1.35rem] border p-1.5 transition-all duration-200 ${
+                focused ? 'is-focused' : ''
+              }`}>
+                <button
+                  type="button"
+                  className="!min-h-0 !min-w-0 mb-0.5 ml-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                  onClick={() => fileInputRef.current?.click()}
+                  onPointerDown={e => e.preventDefault()}
+                  onMouseDown={e => e.preventDefault()}
+                  aria-label={t('ai.uploadImage') || 'Upload Image'}
+                  title={t('ai.uploadImage') || 'Upload Image'}
+                >
+                  <ImagePlus className="h-4 w-4 shrink-0" />
+                </button>
+                <input type="file" accept="image/*" className="hidden" ref={fileInputRef} onChange={handleImageSelect} />
+
+                <textarea
+                  ref={textareaRef}
+                  className="scrollbar-hide min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-base leading-snug outline-none shadow-none transition-colors duration-200 focus:border-0 focus:ring-0 focus:shadow-none"
+                  style={{ color: 'var(--text-primary)', minHeight: '40px', maxHeight: '128px' }}
+                  placeholder={t('ai.placeholder')}
+                  rows={1}
+                  value={input}
+                  onChange={e => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  onFocus={handleTextareaFocus}
+                  onBlur={handleTextareaBlur}
+                />
+                <button
+                  type="button"
+                  className={`!min-h-0 !min-w-0 mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ${
+                    isRecording
+                      ? 'bg-red-500 text-white shadow-lg shadow-red-500/40 animate-pulse'
+                      : isTranscribing
+                      ? 'bg-purple-500/10 text-purple-400'
+                      : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                  }`}
+                  onClick={isRecording ? stopVoiceRecording : startVoiceRecording}
+                  onPointerDown={e => e.preventDefault()}
+                  onMouseDown={e => e.preventDefault()}
+                  disabled={isTranscribing || loading}
+                  aria-label={t('ai.voiceRecord') || 'Record voice'}
+                  title={t('ai.voiceRecord')}
+                >
+                  {isTranscribing ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  ) : isRecording ? (
+                    <Square className="h-3.5 w-3.5 shrink-0 fill-white" />
+                  ) : (
+                    <Mic className="h-4 w-4 shrink-0" />
+                  )}
+                </button>
+                {isActiveSessionStreaming ? (
+                  <button
+                    type="button"
+                    className="!min-h-0 !min-w-0 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-rose-500 text-white shadow-lg shadow-rose-500/25 transition-all hover:bg-rose-400"
+                    onClick={stopGenerating}
+                    onPointerDown={e => e.preventDefault()}
+                    onMouseDown={e => e.preventDefault()}
+                    aria-label={language === 'zh' ? '停止生成' : 'Stop generating'}
+                    title={language === 'zh' ? '停止生成' : 'Stop generating'}
+                  >
+                    <Square className="h-4 w-4 fill-white" />
+                  </button>
                 ) : (
-                  <Mic className="h-4 w-4 shrink-0" />
+                  <button
+                    type="button"
+                    className="ai-send-button !min-h-0 !min-w-0 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white transition-all disabled:opacity-40"
+                    disabled={loading || (!input.trim() && !selectedImage)}
+                    onClick={sendMessage}
+                    onPointerDown={e => e.preventDefault()}
+                    onMouseDown={e => e.preventDefault()}
+                    aria-label={t('ai.sendMessage') || 'Send message'}
+                  >
+                    <ArrowUp className="h-5 w-5" />
+                  </button>
                 )}
-              </button>
-              <button
-                type="button"
-                className="ai-send-button flex h-11 min-h-[44px] w-11 min-w-[44px] shrink-0 items-center justify-center rounded-2xl text-white transition-all disabled:opacity-40"
-                disabled={loading || (!input.trim() && !selectedImage)}
-                onClick={sendMessage}
-                onPointerDown={e => e.preventDefault()}
-                onMouseDown={e => e.preventDefault()}
-                aria-label="Send message"
-              >
-                <ArrowUp className="h-5 w-5" />
-              </button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
-    </main>
-  </>
+        </section>
+      </main>
+    </>
   )
 }
 
-function getActionRoute(type) {
+function getActionRoute(type, isManager = false) {
   if (!type) return null
+  if (isManager) {
+    if (type.includes('announcement')) return { path: '/manager/announcements', label: 'Announcements' }
+    if (type.includes('preference') || type.includes('profile')) return { path: '/manager/settings', label: 'Settings' }
+    return null
+  }
   if (type.includes('class')) return { path: '/timetable', label: 'Timetable' }
   if (type.includes('exam_result')) return { path: '/results', label: 'Results' }
   if (type.includes('exam')) return { path: '/exams', label: 'Exams' }
@@ -1232,32 +1631,35 @@ function getActionRoute(type) {
   return null
 }
 
-function Message({ msg, onConfirmPending, onDismissPending, onUndo, onNavigate }) {
+function Message({ msg, isManager, undoBusy, isPendingBusy, onConfirmPending, onDismissPending, onUndo, onNavigate }) {
   const isUser = msg.role === 'user'
   const executed = msg.actionMeta?.executed || []
   const pendingConfirm = msg.actionMeta?.pendingConfirm || []
   const hasUndoable = executed.some(item => !item.undone && !item.duplicate && ['add_class', 'add_exam', 'add_assignment', 'add_reminder', 'log_diet'].includes(item.type))
   const allUndone = executed.length > 0 && executed.every(item => item.undone)
-  const routeInfo = executed.length > 0 ? getActionRoute(executed[0].type) : null
+  const routeInfo = executed.length > 0 ? getActionRoute(executed[0].type, isManager) : null
+  const animClass = msg.fromStream ? '' : 'ai-message'
 
   return isUser ? (
-    <div className="ai-message flex w-full min-w-0 justify-end">
-      <div className="ai-user-bubble flex flex-col items-end max-w-[86%] min-w-0 break-words rounded-2xl rounded-br-md px-3.5 py-2.5 text-sm leading-relaxed text-white md:max-w-[72%] md:px-4 md:py-3">
+    <div className={`${animClass} flex w-full min-w-0 justify-end`}>
+      <div className="ai-user-bubble flex max-w-[86%] min-w-0 flex-col items-end break-words rounded-2xl rounded-br-md px-3.5 py-2.5 text-sm leading-relaxed text-white md:max-w-[72%] md:px-4 md:py-3">
         {msg.image && <img src={msg.image} alt="Student uploaded study notes or diagram" className="mb-2 max-h-64 rounded-xl object-contain" />}
-        {msg.content && <span className="break-words">{msg.content}</span>}
+        {msg.content && <span className="break-words whitespace-pre-wrap">{msg.content}</span>}
       </div>
     </div>
   ) : (
-    <div className="ai-message flex w-full min-w-0 items-start gap-2 md:gap-2.5">
+    <div className={`${animClass} flex w-full min-w-0 items-start gap-2 md:gap-2.5`}>
       <div className="ai-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8">
         <Bot className="h-3.5 w-3.5 md:h-4 md:w-4" />
       </div>
-      <div className="ai-assistant-bubble min-w-0 max-w-[calc(100%-2.25rem)] break-words rounded-2xl rounded-bl-md px-3.5 py-3 text-sm leading-relaxed overflow-hidden md:max-w-[88%] md:px-5 md:py-4">
+      <div className={`ai-assistant-bubble min-w-0 max-w-[calc(100%-2.25rem)] overflow-hidden break-words rounded-2xl rounded-bl-md px-3.5 py-3 text-sm leading-relaxed md:max-w-[88%] md:px-5 md:py-4 ${
+        msg.isError ? '!border-amber-500/30 !bg-amber-500/10' : ''
+      }`}>
         {isWelcomeMessage(msg.content) ? <WelcomeContent content={msg.content} /> : <SafeMarkdown content={msg.content} />}
 
         {executed.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs">
-            <div className="flex items-center gap-1.5 text-emerald-300 font-medium min-w-0">
+            <div className="flex min-w-0 items-center gap-1.5 font-medium text-emerald-300">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">
                 {allUndone
@@ -1267,14 +1669,15 @@ function Message({ msg, onConfirmPending, onDismissPending, onUndo, onNavigate }
                   : `Synced ${executed.length} items to your account`}
               </span>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex shrink-0 items-center gap-2">
               {hasUndoable && onUndo && (
                 <button
                   type="button"
+                  disabled={undoBusy}
                   onClick={onUndo}
-                  className="!min-h-0 !min-w-0 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/10 transition-colors"
+                  className="!min-h-0 !min-w-0 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/10 disabled:opacity-50"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  {undoBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
                   <span>Undo</span>
                 </button>
               )}
@@ -1282,7 +1685,7 @@ function Message({ msg, onConfirmPending, onDismissPending, onUndo, onNavigate }
                 <button
                   type="button"
                   onClick={() => onNavigate(routeInfo.path)}
-                  className="!min-h-0 !min-w-0 inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/30 transition-colors"
+                  className="!min-h-0 !min-w-0 inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-200 transition-colors hover:bg-emerald-500/30"
                 >
                   <span>{routeInfo.label}</span>
                   <ArrowUpRight className="h-3 w-3" />
@@ -1294,30 +1697,36 @@ function Message({ msg, onConfirmPending, onDismissPending, onUndo, onNavigate }
 
         {pendingConfirm.length > 0 && (
           <div className="mt-3 space-y-2">
-            {pendingConfirm.map((item, pIdx) => (
-              <div key={pIdx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs">
-                <div className="flex items-center gap-2 text-amber-200 font-medium min-w-0">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
-                  <span className="truncate">{item.message}</span>
+            {pendingConfirm.map((item, pIdx) => {
+              const busy = isPendingBusy?.(pIdx) || false
+              return (
+                <div key={pIdx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs">
+                  <div className="flex min-w-0 items-center gap-2 font-medium text-amber-200">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                    <span className="truncate">{item.message}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onDismissPending?.(pIdx)}
+                      className="!min-h-0 !min-w-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:bg-white/10 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onConfirmPending?.(pIdx)}
+                      className="!min-h-0 !min-w-0 inline-flex items-center gap-1 rounded-lg bg-rose-500/80 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-50"
+                    >
+                      {busy && <Loader2 className="h-3 w-3 animate-spin" />}
+                      <span>Confirm Delete</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onDismissPending?.(pIdx)}
-                    className="!min-h-0 !min-w-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:bg-white/10 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onConfirmPending?.(pIdx)}
-                    className="!min-h-0 !min-w-0 rounded-lg bg-rose-500/80 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-500 transition-colors"
-                  >
-                    Confirm Delete
-                  </button>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>
@@ -1346,13 +1755,13 @@ function WelcomeContent({ content }) {
 }
 
 function StreamingMessage({ content = '' }) {
-  const cleanLive = stripActionTags(content).replace(/<(?:axon_)?a?c?t?i?o?n?$/i, '')
+  const cleanLive = stripStreamingActionTags(content)
   return (
-    <div className="ai-message flex w-full min-w-0 items-start gap-2 md:gap-2.5">
+    <div className="flex w-full min-w-0 items-start gap-2 md:gap-2.5">
       <div className="ai-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8">
         <Bot className="h-3.5 w-3.5 md:h-4 md:w-4" />
       </div>
-      <div className="ai-assistant-bubble min-w-0 max-w-[calc(100%-2.25rem)] break-words rounded-2xl rounded-bl-md px-3.5 py-3 text-sm leading-relaxed overflow-hidden md:max-w-[88%] md:px-5 md:py-4">
+      <div className="ai-assistant-bubble min-w-0 max-w-[calc(100%-2.25rem)] overflow-hidden break-words rounded-2xl rounded-bl-md px-3.5 py-3 text-sm leading-relaxed md:max-w-[88%] md:px-5 md:py-4">
         {cleanLive ? (
           <SafeMarkdown content={cleanLive} />
         ) : (
@@ -1379,8 +1788,4 @@ function TypingIndicator() {
       </div>
     </div>
   )
-}
-
-function isWelcomeMessage(content = '') {
-  return content.includes('Selamat datang!') || content.includes('secure access to your database') || content.includes('secure access to your university database') || content.includes('Welcome to the Manager AI Control Center')
 }

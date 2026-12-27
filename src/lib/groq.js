@@ -26,6 +26,14 @@ export function getPreferenceContext() {
   return `\n\nAI response preferences:\n- Language: ${language}\n- Style: ${style}`
 }
 
+async function parseErrorResponse(response, fallbackMessage) {
+  const errData = await response.json().catch(() => ({}))
+  const err = new Error(errData.message || errData.error || fallbackMessage)
+  err.status = response.status
+  err.code = errData.error || null
+  return err
+}
+
 export async function askGroq(prompt, systemContext = '', history = []) {
   const isManager = systemContext.includes('=== MANAGER AI CONTROL CENTER') || systemContext.includes('=== MANAGER PROFILE ===')
   const basePrompt = isManager ? MANAGER_SYSTEM_PROMPT : STUDY_SYSTEM_PROMPT
@@ -40,15 +48,20 @@ export async function askGroq(prompt, systemContext = '', history = []) {
       history
     })
   })
+  if (!response.ok) throw await parseErrorResponse(response, 'Groq API error')
   const data = await response.json()
-  if (!response.ok) throw new Error(data.error || 'Groq API error')
   if (data.provider) {
     console.log(`%c[Axon AI Engine] Provider: ${data.provider} | Model: ${data.model} ${data.fallback ? '⚠️ [Fallback Active]' : '⚡ [Primary Active]'}`, 'color: #10b981; font-weight: bold; font-size: 11px;')
     if (data.fallback && data.errors && data.errors.length > 0) {
       console.warn('[Axon AI Fallback Details / Groq Status]:', data.errors)
     }
   }
-  return data.content || 'AI is unavailable right now.'
+  if (!data.content) {
+    const err = new Error('AI returned an empty response.')
+    err.status = 502
+    throw err
+  }
+  return data.content
 }
 
 export async function askGroqStream(prompt, systemContext = '', history = [], onChunk = null, { signal } = {}) {
@@ -69,14 +82,18 @@ export async function askGroqStream(prompt, systemContext = '', history = [], on
   })
 
   if (!response.ok) {
-    const errData = await response.json().catch(() => ({}))
-    throw new Error(errData.error || 'Groq API error')
+    throw await parseErrorResponse(response, 'Groq API error')
   }
 
   const contentType = response.headers.get('content-type') || ''
   if (!contentType.includes('text/event-stream') || !response.body) {
-    const data = await response.json()
-    const content = data.content || 'AI is unavailable right now.'
+    const data = await response.json().catch(() => ({}))
+    const content = data.content || ''
+    if (!content) {
+      const err = new Error('AI service returned an empty response.')
+      err.status = 502
+      throw err
+    }
     if (typeof onChunk === 'function') onChunk(content)
     return content
   }
@@ -99,26 +116,40 @@ export async function askGroqStream(prompt, systemContext = '', history = [], on
         if (!trimmed.startsWith('data:')) continue
         const dataStr = trimmed.slice(5).trim()
         if (!dataStr || dataStr === '[DONE]') continue
+        let parsed = null
         try {
-          const parsed = JSON.parse(dataStr)
-          if (parsed.delta) {
-            accumulated += parsed.delta
-            if (typeof onChunk === 'function') onChunk(accumulated)
+          parsed = JSON.parse(dataStr)
+        } catch (_) {
+          continue
+        }
+        if (parsed.error) {
+          const err = new Error(parsed.message || parsed.error)
+          err.status = parsed.status || 500
+          throw err
+        }
+        if (parsed.delta) {
+          accumulated += parsed.delta
+          if (typeof onChunk === 'function') onChunk(accumulated)
+        }
+        if (parsed.done) {
+          finalContent = parsed.content || accumulated
+          if (parsed.provider) {
+            console.log(`%c[Axon AI Stream] Provider: ${parsed.provider} | Model: ${parsed.model} ${parsed.fallback ? '⚠️ [Fallback Active]' : '⚡ [Stream Active]'}`, 'color: #10b981; font-weight: bold; font-size: 11px;')
           }
-          if (parsed.done) {
-            finalContent = parsed.content || accumulated
-            if (parsed.provider) {
-              console.log(`%c[Axon AI Stream] Provider: ${parsed.provider} | Model: ${parsed.model} ${parsed.fallback ? '⚠️ [Fallback Active]' : '⚡ [Stream Active]'}`, 'color: #10b981; font-weight: bold; font-size: 11px;')
-            }
-          }
-        } catch (_) {}
+        }
       }
     }
   } finally {
     reader.releaseLock()
   }
 
-  return finalContent || accumulated || 'AI is unavailable right now.'
+  const resolved = (finalContent || accumulated).trim()
+  if (!resolved) {
+    const err = new Error('AI stream ended without a response.')
+    err.status = 502
+    throw err
+  }
+  return resolved
 }
 
 export async function analyzeImageWithGroq(base64Image, mimeType, prompt, history = [], systemContext = '') {
@@ -141,14 +172,18 @@ export async function analyzeImageWithGroq(base64Image, mimeType, prompt, histor
     })
   })
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.message || errorData.error || 'Groq Vision API error');
+    throw await parseErrorResponse(response, 'Groq Vision API error')
   }
   const data = await response.json()
   if (data.provider) {
     console.log(`%c[Axon Vision Engine] Provider: ${data.provider} | Model: ${data.model} ⚡ [Vision Active]`, 'color: #3b82f6; font-weight: bold; font-size: 11px;')
   }
-  return data.content || ''
+  if (!data.content) {
+    const err = new Error('Vision service returned an empty response.')
+    err.status = 502
+    throw err
+  }
+  return data.content
 }
 
 export async function transcribeAudioWithGroq(base64Audio, mimeType) {
@@ -162,8 +197,7 @@ export async function transcribeAudioWithGroq(base64Audio, mimeType) {
     })
   })
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error || 'Groq Audio Transcription error');
+    throw await parseErrorResponse(response, 'Groq Audio Transcription error')
   }
   const data = await response.json()
   return data.content || ''
