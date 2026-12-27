@@ -37,7 +37,12 @@ export async function saveSubscriptionToServer(subscription, userId) {
 }
 
 function getPushPreferences() {
+  let detectedTimeZone = 'Asia/Kuala_Lumpur'
+  try {
+    detectedTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || detectedTimeZone
+  } catch (_) {}
   return {
+    timeZone: detectedTimeZone,
     axon_notify_minutes: localStorage.getItem('axon_notify_minutes') || '10',
     axon_class_notify: localStorage.getItem('axon_class_notify') !== 'false',
     axon_exam_notify: localStorage.getItem('axon_exam_notify') !== 'false',

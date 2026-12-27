@@ -6,6 +6,7 @@ export const routeLoaders = {
   '/update-password': () => import('../pages/UpdatePasswordPage'),
   '/terms': () => import('../pages/TermsPage'),
   '/privacy': () => import('../pages/PrivacyPage'),
+  '/share/timetable': () => import('../pages/SharedTimetablePage'),
   '/not-found': () => import('../pages/NotFoundPage'),
 
   '/': () => import('../pages/landing/LandingLayout'),

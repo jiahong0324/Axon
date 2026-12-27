@@ -1,8 +1,15 @@
 import { useState, useEffect } from 'react'
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { ChevronRight, Menu, X } from 'lucide-react'
+import { ChevronRight, Globe, Menu, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import SplashLoading from '../../components/SplashLoading'
+import { useLanguage } from '../../components/LanguageProvider'
+
+const LANDING_NAV_COPY = {
+  en: { home: 'Home', helo: 'Helo', blog: 'Blog', faq: 'FAQ', contact: 'Contact', dashboard: 'Go to Dashboard', signIn: 'Sign In', getStarted: 'Get Started', footerDesc: 'A student productivity platform for timetables, assignments, exams, CGPA tracking, health & nutrition, and streaming AI study support.' },
+  zh: { home: '首页', helo: '关于', blog: '博客', faq: '常见问题', contact: '联系我们', dashboard: '进入工作台', signIn: '登录', getStarted: '立即开始', footerDesc: '集课表管理、作业追踪、考试倒计时、CGPA 模拟、运动饮食与流式 AI 学习助手于一体的大学生效率平台。' },
+  bm: { home: 'Utama', helo: 'Helo', blog: 'Blog', faq: 'Soalan Lazim', contact: 'Hubungi', dashboard: 'Ke Papan Pemuka', signIn: 'Log Masuk', getStarted: 'Mula Sekarang', footerDesc: 'Platform produktiviti pelajar untuk jadual waktu, tugasan, peperiksaan, CGPA, kesihatan dan pembantu belajar AI.' }
+}
 
 function FooterGroup({ title, links, searchStr = '' }) {
   return (
@@ -22,6 +29,8 @@ function FooterGroup({ title, links, searchStr = '' }) {
 export default function LandingLayout() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { language, changeLanguage } = useLanguage()
+  const copy = LANDING_NAV_COPY[language] || LANDING_NAV_COPY.en
   const [hasSession, setHasSession] = useState(false)
   const [sessionLoading, setSessionLoading] = useState(true)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -89,11 +98,11 @@ export default function LandingLayout() {
   if (sessionLoading && !isViewing) return <SplashLoading />
 
   const navLinks = [
-    ['Home', '/'],
-    ['Helo', '/helo'],
-    ['Blog', '/blog'],
-    ['FAQ', '/faq'],
-    ['Contact', '/contact']
+    [copy.home, '/'],
+    [copy.helo, '/helo'],
+    [copy.blog, '/blog'],
+    [copy.faq, '/faq'],
+    [copy.contact, '/contact']
   ]
 
   return (
@@ -114,17 +123,32 @@ export default function LandingLayout() {
           </div>
 
           <div className="hidden items-center gap-3 lg:flex">
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/70 p-1 dark:border-white/10 dark:bg-white/5" role="group" aria-label="Language switcher">
+              <Globe className="ml-1.5 h-3.5 w-3.5 text-slate-400" />
+              {[['en', 'EN'], ['zh', '中文'], ['bm', 'BM']].map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => changeLanguage(code)}
+                  className={`!min-h-0 !min-w-0 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                    language === code ? 'bg-theme-600 text-white' : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             {hasSession ? (
               <Link to="/onboarding" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-theme-600 px-5 text-sm font-semibold text-white shadow-lg shadow-theme-600/20 transition hover:bg-theme-700">
-                Go to Dashboard
+                {copy.dashboard}
               </Link>
             ) : (
               <>
                 <Link to="/login" className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10">
-                  Sign In
+                  {copy.signIn}
                 </Link>
                 <Link to="/register" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-theme-600 px-5 text-sm font-semibold text-white shadow-lg shadow-theme-600/20 transition hover:bg-theme-700">
-                  Get Started
+                  {copy.getStarted}
                 </Link>
               </>
             )}
@@ -148,18 +172,32 @@ export default function LandingLayout() {
               </Link>
             ))}
             <div className="my-3 h-px bg-slate-200/50 dark:bg-white/10" />
+            <div className="mb-3 flex items-center justify-center gap-2">
+              {[['en', 'English'], ['zh', '中文'], ['bm', 'BM']].map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => changeLanguage(code)}
+                  className={`flex-1 rounded-xl py-2 text-xs font-bold transition-colors ${
+                    language === code ? 'bg-theme-600 text-white' : 'border border-slate-200 text-slate-600 dark:border-white/10 dark:text-slate-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="flex flex-wrap items-center gap-3">
               {hasSession ? (
                 <Link to="/onboarding" className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-2xl bg-theme-600 px-5 text-sm font-bold text-white shadow-lg shadow-theme-600/30 transition hover:bg-theme-700">
-                  Go to Dashboard
+                  {copy.dashboard}
                 </Link>
               ) : (
                 <>
                   <Link to="/login" onClick={() => setMenuOpen(false)} className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-2xl border border-slate-200 px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5">
-                    Sign In
+                    {copy.signIn}
                   </Link>
                   <Link to="/register" onClick={() => setMenuOpen(false)} className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-2xl bg-theme-600 px-4 text-sm font-bold text-white shadow-lg shadow-theme-600/30 transition hover:bg-theme-700">
-                    Get Started
+                    {copy.getStarted}
                   </Link>
                 </>
               )}
@@ -180,7 +218,7 @@ export default function LandingLayout() {
               <span className="font-heading text-xl font-bold">Axon</span>
             </div>
             <p className="mt-4 max-w-sm text-sm leading-6 text-slate-600 dark:text-slate-400">
-              A student productivity platform for timetables, assignments, exams, reminders, study blogs, and AI learning support.
+              {copy.footerDesc}
             </p>
           </div>
           <FooterGroup title="Product" links={navLinks} searchStr={searchStr} />

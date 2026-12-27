@@ -27,12 +27,15 @@ import {
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
-  ArrowUpRight
+  ArrowUpRight,
+  MessageSquarePlus,
+  MessageSquare,
+  PanelLeftOpen
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { buildUserContext } from '../lib/buildUserContext'
-import { askGroq, analyzeImageWithGroq, transcribeAudioWithGroq } from '../lib/groq'
+import { askGroqStream, analyzeImageWithGroq, transcribeAudioWithGroq } from '../lib/groq'
 import { parseAndExecuteActions, executeAccountAction, undoAccountAction, stripActionTags } from '../lib/accountActions'
 import { markdownToHtml } from '../lib/markdown'
 import { useLanguage } from '../components/LanguageProvider'
@@ -162,27 +165,118 @@ function safelyPersistChat(key, chatMessages) {
   }
 }
 
+function createSessionObject(welcomeMsg, { id, title, subject, messages } = {}) {
+  const now = new Date().toISOString()
+  return {
+    id: id || `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    title: title || (subject ? `${subject}` : 'General Chat'),
+    subject: subject || '',
+    createdAt: now,
+    updatedAt: now,
+    messages: Array.isArray(messages) && messages.length > 0 ? messages : [welcomeMsg]
+  }
+}
+
+function loadInitialSessions(sessionsKey, legacyChatKey, welcomeMsg) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(sessionsKey) || 'null')
+    if (Array.isArray(raw) && raw.length > 0) {
+      return raw.map(s => ({
+        ...s,
+        messages: Array.isArray(s.messages) && s.messages.length > 0
+          ? s.messages.map(m => isWelcomeMessage(m.content) ? { ...m, content: welcomeMsg.content } : m)
+          : [welcomeMsg]
+      }))
+    }
+  } catch (e) {
+    console.warn('Failed to parse AI sessions:', e)
+  }
+
+  let legacyMessages = [welcomeMsg]
+  try {
+    const saved = JSON.parse(localStorage.getItem(legacyChatKey) || '[]')
+    if (Array.isArray(saved) && saved.length > 0) {
+      legacyMessages = saved.map(m => isWelcomeMessage(m.content) ? { ...m, content: welcomeMsg.content } : m)
+    }
+  } catch (_) {}
+
+  return [createSessionObject(welcomeMsg, { id: 'default', title: 'General Chat', messages: legacyMessages })]
+}
+
+function safelyPersistSessions(sessionsKey, sessions) {
+  try {
+    localStorage.setItem(sessionsKey, JSON.stringify(sessions))
+  } catch (err) {
+    try {
+      const pruned = sessions.map((s, sIdx) => ({
+        ...s,
+        messages: (s.messages || []).map((m, idx, arr) =>
+          (sIdx === 0 && idx >= arr.length - 2) ? m : { ...m, image: undefined }
+        )
+      }))
+      localStorage.setItem(sessionsKey, JSON.stringify(pruned))
+    } catch (_) {
+      try {
+        const textOnly = sessions.map(s => ({
+          ...s,
+          messages: (s.messages || []).map(m => ({ ...m, image: undefined }))
+        }))
+        localStorage.setItem(sessionsKey, JSON.stringify(textOnly))
+      } catch (_) {}
+    }
+  }
+}
+
+function deriveSessionTitle(text = '', fallback = 'New Chat') {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim()
+  if (!clean) return fallback
+  return clean.length > 34 ? `${clean.slice(0, 34)}…` : clean
+}
+
 export default function AIHelperPage({ role = 'student' }) {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const isManager = role === 'manager'
   const welcomeMessage = isManager ? managerWelcome : studentWelcome
   const quickActions = isManager ? managerActions : studentActions
   const { t, language } = useLanguage()
   const { showToast } = useToast()
 
-  const [messages, setMessages] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(isManager ? 'aiManagerChat' : 'aiChat') || '[]')
-      if (Array.isArray(saved) && saved.length > 0) {
-        return saved.map(m => isWelcomeMessage(m.content) ? { ...m, content: welcomeMessage.content } : m)
-      }
-    } catch (e) {
-      console.warn('Failed to parse cached aiChat:', e)
-    }
-    return [welcomeMessage]
+  const legacyChatKey = isManager ? 'aiManagerChat' : 'aiChat'
+  const sessionsKey = isManager ? 'axon_ai_manager_sessions_v1' : 'axon_ai_sessions_v1'
+
+  const [sessions, setSessions] = useState(() => loadInitialSessions(sessionsKey, legacyChatKey, welcomeMessage))
+  const [activeSessionId, setActiveSessionId] = useState(() => {
+    const initial = loadInitialSessions(sessionsKey, legacyChatKey, welcomeMessage)
+    return initial[0]?.id || 'default'
   })
+  const [sessionsDrawerOpen, setSessionsDrawerOpen] = useState(false)
+  const [sidebarTab, setSidebarTab] = useState('chats')
+
+  const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0]
+  const messages = activeSession?.messages || [welcomeMessage]
+  const activeSessionIdRef = useRef(activeSessionId)
+
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionId
+  }, [activeSessionId])
+
+  const setMessages = (updater) => {
+    const targetId = activeSessionIdRef.current
+    setSessions(prev => prev.map(sess => {
+      if (sess.id !== targetId) return sess
+      const nextMsgs = typeof updater === 'function' ? updater(sess.messages || [welcomeMessage]) : updater
+      return {
+        ...sess,
+        updatedAt: new Date().toISOString(),
+        messages: nextMsgs
+      }
+    }))
+  }
+
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [streamingContent, setStreamingContent] = useState('')
   const [focused, setFocused] = useState(false)
   const [selectedImage, setSelectedImage] = useState(null)
   const [syncingCloud, setSyncingCloud] = useState(false)
@@ -248,6 +342,61 @@ export default function AIHelperPage({ role = 'student' }) {
     }
   }, [isManager])
 
+  useEffect(() => {
+    const subjectParam = (searchParams.get('subject') || '').trim()
+    const promptParam = (searchParams.get('prompt') || '').trim()
+    if (!subjectParam && !promptParam) return
+
+    if (subjectParam) {
+      setSessions(prev => {
+        const existing = prev.find(s => (s.subject || '').toLowerCase() === subjectParam.toLowerCase())
+        if (existing) {
+          setActiveSessionId(existing.id)
+          return prev
+        }
+        const created = createSessionObject(welcomeMessage, {
+          title: subjectParam,
+          subject: subjectParam
+        })
+        setActiveSessionId(created.id)
+        return [created, ...prev]
+      })
+    }
+    if (promptParam) {
+      setInput(promptParam)
+      requestAnimationFrame(() => textareaRef.current?.focus())
+    }
+    setSearchParams({}, { replace: true })
+  }, [searchParams])
+
+  function createNewSession(subject = '') {
+    const cleanSubject = String(subject || '').trim()
+    const created = createSessionObject(welcomeMessage, {
+      title: cleanSubject || (language === 'zh' ? '新对话' : 'New Chat'),
+      subject: cleanSubject
+    })
+    setSessions(prev => [created, ...prev])
+    setActiveSessionId(created.id)
+    setSessionsDrawerOpen(false)
+    requestAnimationFrame(() => textareaRef.current?.focus())
+  }
+
+  function deleteSession(sessionId, e) {
+    e?.stopPropagation()
+    setSessions(prev => {
+      const remaining = prev.filter(s => s.id !== sessionId)
+      if (remaining.length === 0) {
+        const fresh = createSessionObject(welcomeMessage, { id: 'default', title: 'General Chat' })
+        setActiveSessionId(fresh.id)
+        return [fresh]
+      }
+      if (activeSessionId === sessionId) {
+        setActiveSessionId(remaining[0].id)
+      }
+      return remaining
+    })
+  }
+
   async function syncAIChatWithSupabase() {
     try {
       setSyncingCloud(true)
@@ -268,11 +417,15 @@ export default function AIHelperPage({ role = 'student' }) {
           image: m.image || undefined,
           timestamp: new Date(m.created_at)
         }))
-        setMessages(formatted)
-        safelyPersistChat(isManager ? 'aiManagerChat' : 'aiChat', formatted)
+        setSessions(prev => {
+          const hasDefault = prev.some(s => s.id === 'default')
+          if (!hasDefault) return prev
+          return prev.map(s => s.id === 'default' ? { ...s, messages: formatted } : s)
+        })
+        safelyPersistChat(legacyChatKey, formatted)
       } else {
         // If cloud is empty or missing records, sync localStorage + legacy metadata chat history to cloud
-        const localSaved = JSON.parse(localStorage.getItem(isManager ? 'aiManagerChat' : 'aiChat') || '[]')
+        const localSaved = JSON.parse(localStorage.getItem(legacyChatKey) || '[]')
         const legacyMeta = !isManager && Array.isArray(user.user_metadata?.axon_ai_chats) ? user.user_metadata.axon_ai_chats : []
         const combinedSource = localSaved.filter(m => m.content && !isWelcomeMessage(m.content)).length > 0 ? localSaved : legacyMeta
         const toUpload = combinedSource.filter(m => m?.content && !isWelcomeMessage(m.content)).map(m => ({
@@ -323,24 +476,29 @@ export default function AIHelperPage({ role = 'student' }) {
   }
 
   async function clearChatHistory() {
-    const confirmMsg = language === 'zh' ? '确定要清空所有聊天记录吗？' : 'Clear all chat history?'
+    const isDefault = activeSessionId === 'default'
+    const confirmMsg = language === 'zh'
+      ? (isDefault ? '确定要清空当前对话的聊天记录吗？' : '确定要清空当前话题的聊天记录吗？')
+      : 'Clear messages in this conversation?'
     if (!window.confirm(confirmMsg)) return
 
     setMessages([welcomeMessage])
-    safelyPersistChat(isManager ? 'aiManagerChat' : 'aiChat', [welcomeMessage])
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-      await supabase
-        .from('student_ai_chats')
-        .delete()
-        .eq('user_id', user.id)
-        .eq('is_manager', isManager)
+    if (isDefault) {
+      safelyPersistChat(legacyChatKey, [welcomeMessage])
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!user) return
+        await supabase
+          .from('student_ai_chats')
+          .delete()
+          .eq('user_id', user.id)
+          .eq('is_manager', isManager)
 
-      if (!isManager && user.user_metadata?.axon_ai_chats !== undefined) {
-        await supabase.auth.updateUser({ data: { axon_ai_chats: null } }).catch(() => {})
-      }
-    } catch (e) {}
+        if (!isManager && user.user_metadata?.axon_ai_chats !== undefined) {
+          await supabase.auth.updateUser({ data: { axon_ai_chats: null } }).catch(() => {})
+        }
+      } catch (e) {}
+    }
   }
 
   function processImageFile(file) {
@@ -509,8 +667,10 @@ export default function AIHelperPage({ role = 'student' }) {
   }
 
   useEffect(() => {
-    safelyPersistChat(isManager ? 'aiManagerChat' : 'aiChat', messages)
-  }, [messages, isManager])
+    safelyPersistSessions(sessionsKey, sessions)
+    const def = sessions.find(s => s.id === 'default')
+    if (def) safelyPersistChat(legacyChatKey, def.messages || [welcomeMessage])
+  }, [sessions, sessionsKey, legacyChatKey])
 
   useEffect(() => {
     if (focused) {
@@ -562,26 +722,40 @@ export default function AIHelperPage({ role = 'student' }) {
       storageImage: imgData ? imgData.storageThumbnail : undefined
     }
 
+    const targetSessionId = activeSessionId
+    const isGenericTitle = !activeSession?.subject && ['General Chat', 'New Chat', '新对话'].includes(activeSession?.title)
+    if (isGenericTitle && userText) {
+      const nextTitle = deriveSessionTitle(userText)
+      setSessions(prev => prev.map(s => s.id === targetSessionId ? { ...s, title: nextTitle } : s))
+    }
+
+    const historySnapshot = messages
     setMessages(prev => [...prev, newMsg])
     saveMessageToCloud(newMsg)
     setLoading(true)
-
-    await new Promise(resolve => setTimeout(resolve, 350))
+    setStreamingContent('')
 
     try {
       let answer = ''
-      const context = await buildUserContext()
+      const baseContext = await buildUserContext()
+      const subjectContext = activeSession?.subject
+        ? `\n\n=== ACTIVE CHAT TOPIC ===\nFocus this conversation on subject/topic: ${activeSession.subject}\n`
+        : ''
+      const context = `${baseContext}${subjectContext}`
       if (imgData) {
         answer = await analyzeImageWithGroq(
           imgData.base64,
           imgData.mimeType,
           userText || 'Describe this image and identify any academic tasks, tests, or schedule items shown',
-          messages,
+          historySnapshot,
           context
         )
       } else {
-        answer = await askGroq(userText, context, messages)
+        answer = await askGroqStream(userText, context, historySnapshot, (partial) => {
+          setStreamingContent(partial)
+        })
       }
+      setStreamingContent('')
 
       // Execute autonomous account actions requested by user (hold destructive delete_* for confirmation)
       const { data: { user: currentUser } } = await supabase.auth.getUser()
@@ -632,6 +806,7 @@ export default function AIHelperPage({ role = 'student' }) {
       setMessages(prev => [...prev, assistantMsg])
       saveMessageToCloud(assistantMsg)
     } finally {
+      setStreamingContent('')
       setLoading(false)
     }
   }
@@ -739,28 +914,90 @@ export default function AIHelperPage({ role = 'student' }) {
     <>
       <SEO title="AI Helper | Axon" description="Get instant answers, concept explanations, and revision schedules from your personal AI academic tutor." />
       <main className="ai-helper-shell scrollbar-hide flex h-full flex-1 flex-col overflow-hidden pt-safe md:h-full md:flex-row md:gap-5 md:overflow-hidden md:p-6" style={{ background: 'var(--bg-primary)' }}>
-      <aside className="ai-helper-panel card hidden w-64 shrink-0 md:flex md:flex-col md:h-full md:overflow-y-auto">
-        <div className="mb-4 flex items-center gap-2">
-          <div className="grid h-9 w-9 place-items-center rounded-xl bg-theme-500/15 text-theme-300">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className="font-semibold">{t('ai.quickActions')}</h2>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('ai.startTask')}</p>
-          </div>
+      <aside className="ai-helper-panel card hidden w-68 shrink-0 md:flex md:flex-col md:h-full md:overflow-hidden">
+        <div className="mb-3 flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+          <button
+            type="button"
+            onClick={() => setSidebarTab('chats')}
+            className={`flex-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${sidebarTab === 'chats' ? 'bg-theme-500 text-white' : 'text-slate-400 hover:text-white'}`}
+          >
+            {language === 'zh' ? '对话列表' : 'Chats'} ({sessions.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSidebarTab('actions')}
+            className={`flex-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${sidebarTab === 'actions' ? 'bg-theme-500 text-white' : 'text-slate-400 hover:text-white'}`}
+          >
+            {t('ai.quickActions')}
+          </button>
         </div>
-        <div className="space-y-2">
-          {quickActions.map(action => (
+
+        {sidebarTab === 'chats' ? (
+          <div className="flex min-h-0 flex-1 flex-col">
             <button
-              key={action.id || action.tKey || action.desktop}
-              className="ai-action-button btn-ghost w-full justify-start text-left text-sm"
-              onClick={() => fillPrompt(getActionPrompt(action))}
+              type="button"
+              onClick={() => createNewSession()}
+              className="btn-primary mb-3 w-full justify-center py-2 text-xs"
             >
-              <action.icon className="h-4 w-4 text-theme-300" />
-              <span>{getActionDesktopLabel(action)}</span>
+              <MessageSquarePlus className="h-4 w-4" />
+              <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
             </button>
-          ))}
-        </div>
+            <div className="flex-1 space-y-1.5 overflow-y-auto scrollbar-hide pr-0.5">
+              {sessions.map(sess => {
+                const isActive = sess.id === activeSession?.id
+                return (
+                  <div
+                    key={sess.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setActiveSessionId(sess.id)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setActiveSessionId(sess.id) }}
+                    className={`group flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition-all cursor-pointer ${
+                      isActive
+                        ? 'border-theme-500/40 bg-theme-500/15 text-white'
+                        : 'border-transparent bg-white/[0.02] text-slate-300 hover:border-white/10 hover:bg-white/5'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <MessageSquare className="h-3.5 w-3.5 shrink-0 text-theme-400" />
+                        <p className="truncate font-medium">{sess.title}</p>
+                      </div>
+                      {sess.subject && (
+                        <span className="mt-1 inline-block rounded-md bg-theme-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-theme-300">
+                          {sess.subject}
+                        </span>
+                      )}
+                    </div>
+                    {sessions.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={e => deleteSession(sess.id, e)}
+                        aria-label={`Delete conversation ${sess.title}`}
+                        className="opacity-0 group-hover:opacity-100 rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-300 transition-all"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 space-y-2 overflow-y-auto scrollbar-hide">
+            {quickActions.map(action => (
+              <button
+                key={action.id || action.tKey || action.desktop}
+                className="ai-action-button btn-ghost w-full justify-start text-left text-sm"
+                onClick={() => fillPrompt(getActionPrompt(action))}
+              >
+                <action.icon className="h-4 w-4 text-theme-300" />
+                <span>{getActionDesktopLabel(action)}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </aside>
 
       <section
@@ -781,15 +1018,68 @@ export default function AIHelperPage({ role = 'student' }) {
             </div>
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              className="md:hidden min-h-0 min-w-0 rounded-xl p-2 text-sm text-slate-300 transition-colors hover:bg-white/5"
+              onClick={() => setSessionsDrawerOpen(true)}
+              aria-label="Open conversations"
+              title="Conversations"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              className="min-h-0 min-w-0 rounded-xl p-2 text-sm text-theme-300 transition-colors hover:bg-theme-500/15"
+              onClick={() => createNewSession()}
+              aria-label="New chat"
+              title={language === 'zh' ? '新建对话' : 'New chat'}
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+            </button>
             <button className="ai-clear-button min-h-0 min-w-0 rounded-xl p-2 text-sm transition-colors hover:bg-white/5" style={{ color: 'var(--text-muted)' }} onClick={clearChatHistory} aria-label="Clear chat" title="Clear chat history">
               <Trash2 className="h-4 w-4" />
             </button>
           </div>
         </header>
 
+        {sessionsDrawerOpen && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:hidden" onClick={() => setSessionsDrawerOpen(false)}>
+            <div className="absolute inset-x-0 bottom-0 max-h-[70vh] rounded-t-2xl border-t border-white/10 bg-[#0F172A] p-4 pb-safe flex flex-col" onClick={e => e.stopPropagation()}>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="font-heading text-sm font-bold text-white">{language === 'zh' ? '对话列表' : 'Conversations'}</h3>
+                <button type="button" onClick={() => setSessionsDrawerOpen(false)} aria-label="Close conversations" className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <button type="button" onClick={() => createNewSession()} className="btn-primary mb-3 w-full justify-center py-2 text-xs">
+                <MessageSquarePlus className="h-4 w-4" />
+                <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
+              </button>
+              <div className="flex-1 space-y-1.5 overflow-y-auto">
+                {sessions.map(sess => (
+                  <div
+                    key={sess.id}
+                    onClick={() => { setActiveSessionId(sess.id); setSessionsDrawerOpen(false) }}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+                      sess.id === activeSession?.id ? 'border-theme-500/40 bg-theme-500/15 text-white' : 'border-white/5 bg-white/[0.02] text-slate-300'
+                    }`}
+                  >
+                    <span className="truncate font-medium">{sess.title}</span>
+                    {sessions.length > 1 && (
+                      <button type="button" onClick={e => deleteSession(sess.id, e)} aria-label={`Delete ${sess.title}`} className="rounded-lg p-1 text-slate-400 hover:text-rose-300">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3.5 md:px-5 md:py-5">
           <div className="flex-1" />
-          {loading && <TypingIndicator />}
+          {loading && (streamingContent ? <StreamingMessage content={streamingContent} /> : <TypingIndicator />)}
           {[...messages].reverse().map((msg, i) => {
             const msgIndex = messages.length - 1 - i
             return (
@@ -1053,6 +1343,29 @@ function WelcomeContent({ content }) {
     }
     return <p key={i} className="mb-2 last:mb-0">{part}</p>
   })
+}
+
+function StreamingMessage({ content = '' }) {
+  const cleanLive = stripActionTags(content).replace(/<(?:axon_)?a?c?t?i?o?n?$/i, '')
+  return (
+    <div className="ai-message flex w-full min-w-0 items-start gap-2 md:gap-2.5">
+      <div className="ai-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8">
+        <Bot className="h-3.5 w-3.5 md:h-4 md:w-4" />
+      </div>
+      <div className="ai-assistant-bubble min-w-0 max-w-[calc(100%-2.25rem)] break-words rounded-2xl rounded-bl-md px-3.5 py-3 text-sm leading-relaxed overflow-hidden md:max-w-[88%] md:px-5 md:py-4">
+        {cleanLive ? (
+          <SafeMarkdown content={cleanLive} />
+        ) : (
+          <div className="flex items-center gap-1.5 py-1">
+            <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
+            <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
+            <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
+          </div>
+        )}
+        <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-theme-400 align-middle" />
+      </div>
+    </div>
+  )
 }
 
 function TypingIndicator() {

@@ -93,7 +93,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { mode, prompt, systemContext, base64Image, mimeType, history = [] } = req.body || {}
+    const { mode, prompt, systemContext, base64Image, mimeType, history = [], stream = false } = req.body || {}
     if (mode !== 'diagnostic' && mode !== 'audio') {
       if (typeof prompt !== 'string' || !prompt.trim()) {
         return res.status(400).json({ error: 'A valid prompt string is required' })
@@ -505,6 +505,148 @@ export default async function handler(req, res) {
       let lastError = 'All AI providers exhausted'
       let lastStatus = 500
       let lastErrorDetails = []
+      const wantStream = stream === true
+
+      const startSse = () => {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no'
+        })
+      }
+      const sendSse = (payload) => {
+        res.write(`data: ${JSON.stringify(payload)}\n\n`)
+      }
+
+      const streamOpenAiLike = async (response, provider, model, fallback = false) => {
+        startSse()
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        let rawAccum = ''
+        let inThink = false
+        let visibleAccum = ''
+
+        const emitDelta = (chunkText) => {
+          if (!chunkText) return
+          rawAccum += chunkText
+          let out = ''
+          let text = chunkText
+          while (text.length > 0) {
+            if (inThink) {
+              const closeIdx = text.indexOf('</think>')
+              if (closeIdx === -1) {
+                text = ''
+              } else {
+                inThink = false
+                text = text.slice(closeIdx + 8)
+              }
+            } else {
+              const openIdx = text.indexOf('<think>')
+              if (openIdx === -1) {
+                out += text
+                text = ''
+              } else {
+                out += text.slice(0, openIdx)
+                inThink = true
+                text = text.slice(openIdx + 7)
+              }
+            }
+          }
+          if (out) {
+            visibleAccum += out
+            sendSse({ delta: out, provider, model, fallback })
+          }
+        }
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            const lines = buffer.split('\n')
+            buffer = lines.pop() || ''
+            for (const line of lines) {
+              const trimmed = line.trim()
+              if (!trimmed.startsWith('data:')) continue
+              const dataStr = trimmed.slice(5).trim()
+              if (!dataStr || dataStr === '[DONE]') continue
+              try {
+                const parsed = JSON.parse(dataStr)
+                const delta = parsed.choices?.[0]?.delta?.content || ''
+                if (delta) emitDelta(delta)
+              } catch (_) {}
+            }
+          }
+        } finally {
+          reader.releaseLock()
+        }
+
+        const finalContent = visibleAccum.trim() || rawAccum.replace(/<think>[\s\S]*?(?:<\/think>|$)/g, '').trim()
+        sendSse({ done: true, content: finalContent, provider, model, fallback })
+        res.end()
+        await sendDatadogLog({
+          message: `AI Chat Stream Success (${provider})`,
+          mode: 'chat_stream',
+          provider,
+          model,
+          fallback_triggered: fallback,
+          duration_ms: Date.now() - startTime,
+          status: 'success',
+          prompt_length: prompt?.length || 0,
+          completion_length: finalContent.length
+        })
+      }
+
+      const streamGemini = async (response, model, fallback = true) => {
+        startSse()
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        let visibleAccum = ''
+
+        try {
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            const lines = buffer.split('\n')
+            buffer = lines.pop() || ''
+            for (const line of lines) {
+              const trimmed = line.trim()
+              if (!trimmed.startsWith('data:')) continue
+              const dataStr = trimmed.slice(5).trim()
+              if (!dataStr || dataStr === '[DONE]') continue
+              try {
+                const parsed = JSON.parse(dataStr)
+                const chunkText = parsed.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || ''
+                if (chunkText) {
+                  visibleAccum += chunkText
+                  sendSse({ delta: chunkText, provider: 'gemini', model, fallback })
+                }
+              } catch (_) {}
+            }
+          }
+        } finally {
+          reader.releaseLock()
+        }
+
+        const finalContent = visibleAccum.replace(/<think>[\s\S]*?(?:<\/think>|$)/g, '').trim()
+        sendSse({ done: true, content: finalContent, provider: 'gemini', model, fallback })
+        res.end()
+        await sendDatadogLog({
+          message: 'AI Chat Stream Success (Gemini Fallback)',
+          mode: 'chat_stream',
+          provider: 'gemini',
+          model,
+          fallback_triggered: fallback,
+          duration_ms: Date.now() - startTime,
+          status: 'success',
+          prompt_length: prompt?.length || 0,
+          completion_length: finalContent.length
+        })
+      }
 
       // 1. Try Groq (if GROQ_API_KEY is configured)
       if (apiKey) {
@@ -526,7 +668,8 @@ export default async function handler(req, res) {
                 { role: 'user', content: prompt }
               ],
               max_tokens: maxTokens,
-              temperature: 0.7
+              temperature: 0.7,
+              ...(wantStream ? { stream: true } : {})
             }
 
             const groqRes = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
@@ -536,7 +679,18 @@ export default async function handler(req, res) {
                 Authorization: `Bearer ${apiKey}`
               },
               body: JSON.stringify(body)
-            }, 18000)
+            }, wantStream ? 30000 : 18000)
+
+            if (wantStream) {
+              if (groqRes.ok && groqRes.body) {
+                return await streamOpenAiLike(groqRes, 'groq', model, false)
+              }
+              const errData = await groqRes.json().catch(() => ({}))
+              lastStatus = groqRes.status || 500
+              lastError = errData.error?.message || `Groq API error (${lastStatus})`
+              lastErrorDetails.push(`Groq (${model}): ${lastError}`)
+              continue
+            }
 
             const data = await groqRes.json().catch(() => ({}))
             if (groqRes.ok) {
@@ -603,14 +757,27 @@ export default async function handler(req, res) {
               parts: [{ text: geminiContext }]
             }
 
-            const geminiRes = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
+            const geminiEndpoint = wantStream
+              ? `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse`
+              : `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`
+
+            const geminiRes = await fetchWithTimeout(geminiEndpoint, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 'x-goog-api-key': geminiFallbackKey
               },
               body: JSON.stringify(geminiBody)
-            }, 18000)
+            }, wantStream ? 30000 : 18000)
+
+            if (wantStream) {
+              if (geminiRes.ok && geminiRes.body) {
+                return await streamGemini(geminiRes, modelName, true)
+              }
+              const gErrData = await geminiRes.json().catch(() => ({}))
+              lastErrorDetails.push(`Gemini (${modelName}): ${gErrData.error?.message || `HTTP ${geminiRes.status}`}`)
+              continue
+            }
 
             const gData = await geminiRes.json().catch(() => ({}))
             if (geminiRes.ok) {
@@ -664,7 +831,8 @@ export default async function handler(req, res) {
                 { role: 'user', content: prompt }
               ],
               max_tokens: 2048,
-              temperature: 0.7
+              temperature: 0.7,
+              ...(wantStream ? { stream: true } : {})
             }
 
             const openrouterRes = await fetchWithTimeout('https://openrouter.ai/api/v1/chat/completions', {
@@ -676,7 +844,16 @@ export default async function handler(req, res) {
                 'X-Title': 'Axon'
               },
               body: JSON.stringify(body)
-            }, 18000)
+            }, wantStream ? 30000 : 18000)
+
+            if (wantStream) {
+              if (openrouterRes.ok && openrouterRes.body) {
+                return await streamOpenAiLike(openrouterRes, 'openrouter', modelName, true)
+              }
+              const oErrData = await openrouterRes.json().catch(() => ({}))
+              lastErrorDetails.push(`OpenRouter (${modelName}): ${oErrData.error?.message || `HTTP ${openrouterRes.status}`}`)
+              continue
+            }
 
             const data = await openrouterRes.json().catch(() => ({}))
             if (openrouterRes.ok) {
@@ -749,6 +926,12 @@ export default async function handler(req, res) {
                 prompt_length: prompt?.length || 0,
                 completion_length: cleanContent.length
               })
+              if (wantStream) {
+                startSse()
+                sendSse({ delta: cleanContent, provider: 'cloudflare', model: modelName, fallback: true })
+                sendSse({ done: true, content: cleanContent, provider: 'cloudflare', model: modelName, fallback: true })
+                return res.end()
+              }
               return res.status(200).json({ content: cleanContent, provider: 'cloudflare', model: modelName, fallback: true })
             } else {
               const cfErr = data.errors?.[0]?.message || `HTTP ${resCf.status}`

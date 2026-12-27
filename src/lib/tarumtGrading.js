@@ -1,45 +1,44 @@
-// Standard TAR UMT 5.6 Grading System (Applicable to June 2023 Year 1 Semester 1 intake AND onwards)
-export const TARUMT_GRADES = [
-  { grade: 'A+', point: 4.0000, markRange: '90 - 100', description: 'High Distinction' },
-  { grade: 'A',  point: 4.0000, markRange: '80 - 89',  description: 'Distinction' },
-  { grade: 'A-', point: 3.6700, markRange: '75 - 79',  description: 'Distinction' },
-  { grade: 'B+', point: 3.3300, markRange: '70 - 74',  description: 'Merit' },
-  { grade: 'B',  point: 3.0000, markRange: '65 - 69',  description: 'Merit' },
-  { grade: 'B-', point: 2.6700, markRange: '60 - 64',  description: 'Merit' },
-  { grade: 'C+', point: 2.3300, markRange: '55 - 59',  description: 'Pass' },
-  { grade: 'C',  point: 2.0000, markRange: '50 - 54',  description: 'Pass' },
-  { grade: 'F',  point: 0.0000, markRange: '0 - 49',   description: 'Fail' }
-]
+import { GRADING_SYSTEMS, getGradingSystem } from './gradingSystems'
 
-export function getGradePoint(gradeStr) {
+// Backwards-compatible default export (TAR UMT 5.6 Grading System)
+export const TARUMT_GRADES = GRADING_SYSTEMS.tarumt.grades
+
+export {
+  GRADING_SYSTEMS,
+  GRADING_SYSTEM_LIST,
+  GRADING_SYSTEM_STORAGE_KEY,
+  getActiveGradingSystemId,
+  setActiveGradingSystemId,
+  getGradingSystem
+} from './gradingSystems'
+
+export function getGradePoint(gradeStr, systemId) {
   if (!gradeStr) return 0.0000
   const clean = String(gradeStr).trim().toUpperCase()
-  const found = TARUMT_GRADES.find(g => g.grade === clean)
+  const system = getGradingSystem(systemId)
+  const found = system.grades.find(g => g.grade === clean)
   return found ? found.point : 0.0000
 }
 
-export function getGradeFromMark(mark) {
+export function getGradeFromMark(mark, systemId) {
+  const system = getGradingSystem(systemId)
+  const grades = system.grades
   const num = Number(mark)
-  if (isNaN(num) || num < 0) return TARUMT_GRADES[TARUMT_GRADES.length - 1] // F
-  if (num >= 90) return TARUMT_GRADES[0] // A+
-  if (num >= 80) return TARUMT_GRADES[1] // A
-  if (num >= 75) return TARUMT_GRADES[2] // A-
-  if (num >= 70) return TARUMT_GRADES[3] // B+
-  if (num >= 65) return TARUMT_GRADES[4] // B
-  if (num >= 60) return TARUMT_GRADES[5] // B-
-  if (num >= 55) return TARUMT_GRADES[6] // C+
-  if (num >= 50) return TARUMT_GRADES[7] // C
-  return TARUMT_GRADES[8] // F
+  if (isNaN(num) || num < 0) return grades[grades.length - 1]
+  for (const row of grades) {
+    if (num >= row.minMark) return row
+  }
+  return grades[grades.length - 1]
 }
 
-export function calculateSemesterGPA(courses = []) {
+export function calculateSemesterGPA(courses = [], systemId) {
   if (!Array.isArray(courses) || courses.length === 0) return { gpa: '0.0000', totalCredits: 0, totalPoints: 0 }
   let totalCredits = 0
   let totalPoints = 0
   for (const course of courses) {
     const credits = Number(course.credit_hours) || 0
     if (credits > 0) {
-      const pt = getGradePoint(course.grade)
+      const pt = getGradePoint(course.grade, systemId)
       totalCredits += credits
       totalPoints += credits * pt
     }
@@ -52,7 +51,7 @@ export function calculateSemesterGPA(courses = []) {
   }
 }
 
-export function calculateOverallCGPA(semestersWithCourses = []) {
+export function calculateOverallCGPA(semestersWithCourses = [], systemId) {
   let overallCredits = 0
   let overallPoints = 0
   for (const sem of semestersWithCourses) {
@@ -60,7 +59,7 @@ export function calculateOverallCGPA(semestersWithCourses = []) {
     for (const course of courses) {
       const credits = Number(course.credit_hours) || 0
       if (credits > 0) {
-        const pt = getGradePoint(course.grade)
+        const pt = getGradePoint(course.grade, systemId)
         overallCredits += credits
         overallPoints += credits * pt
       }
@@ -74,7 +73,8 @@ export function calculateOverallCGPA(semestersWithCourses = []) {
   }
 }
 
-export function getAcademicStanding(cgpaVal, totalCredits = 0) {
+export function getAcademicStanding(cgpaVal, totalCredits = 0, systemId) {
+  const system = getGradingSystem(systemId)
   const num = Number(cgpaVal) || 0
   if (totalCredits === 0) {
     return {
@@ -87,7 +87,7 @@ export function getAcademicStanding(cgpaVal, totalCredits = 0) {
       description: 'Add semester records or import your slip to track CGPA standing.'
     }
   }
-  if (num >= 3.7500) {
+  if (num >= system.firstClassThreshold) {
     return {
       title: 'First Class Honours',
       badge: "President's List Potential",
@@ -95,10 +95,10 @@ export function getAcademicStanding(cgpaVal, totalCredits = 0) {
       textColor: 'text-amber-400',
       borderColor: 'border-amber-500/40',
       bgLight: 'bg-amber-500/15',
-      description: 'Exceptional academic excellence exceeding 3.7500 TAR UMT CGPA threshold.'
+      description: `Exceptional academic excellence exceeding ${system.firstClassThreshold.toFixed(2)} CGPA (${system.shortName}).`
     }
   }
-  if (num >= 3.0000) {
+  if (num >= system.upperSecondThreshold) {
     return {
       title: 'Second Class Upper Honours',
       badge: "Dean's List Standing",
@@ -109,7 +109,7 @@ export function getAcademicStanding(cgpaVal, totalCredits = 0) {
       description: 'Strong merit standing across semester coursework.'
     }
   }
-  if (num >= 2.5000) {
+  if (num >= system.lowerSecondThreshold) {
     return {
       title: 'Second Class Lower Honours',
       badge: 'Good Standing',
@@ -117,10 +117,10 @@ export function getAcademicStanding(cgpaVal, totalCredits = 0) {
       textColor: 'text-blue-400',
       borderColor: 'border-blue-500/40',
       bgLight: 'bg-blue-500/15',
-      description: 'Satisfactory progress toward TAR UMT degree completion.'
+      description: 'Satisfactory progress toward degree completion.'
     }
   }
-  if (num >= 2.0000) {
+  if (num >= system.passThreshold) {
     return {
       title: 'Third Class Honours / Pass',
       badge: 'Passing Standing',
@@ -128,7 +128,7 @@ export function getAcademicStanding(cgpaVal, totalCredits = 0) {
       textColor: 'text-purple-400',
       borderColor: 'border-purple-500/40',
       bgLight: 'bg-purple-500/15',
-      description: 'Meeting minimum graduation CGPA requirement (2.0000).'
+      description: `Meeting minimum graduation CGPA requirement (${system.passThreshold.toFixed(2)}).`
     }
   }
   return {
@@ -138,7 +138,7 @@ export function getAcademicStanding(cgpaVal, totalCredits = 0) {
     textColor: 'text-red-400',
     borderColor: 'border-red-500/40',
     bgLight: 'bg-red-500/15',
-    description: 'CGPA below 2.0000 graduation threshold.'
+    description: `CGPA below ${system.passThreshold.toFixed(2)} graduation threshold.`
   }
 }
 
@@ -157,7 +157,11 @@ export function getGradeBadgeStyle(gradeStr) {
       return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30'
     case 'C+':
     case 'C':
+    case 'C-':
       return 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+    case 'D+':
+    case 'D':
+      return 'bg-orange-500/15 text-orange-300 border-orange-500/30'
     case 'F':
       return 'bg-red-500/15 text-red-300 border-red-500/30'
     default:

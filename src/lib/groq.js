@@ -51,6 +51,76 @@ export async function askGroq(prompt, systemContext = '', history = []) {
   return data.content || 'AI is unavailable right now.'
 }
 
+export async function askGroqStream(prompt, systemContext = '', history = [], onChunk = null, { signal } = {}) {
+  const isManager = systemContext.includes('=== MANAGER AI CONTROL CENTER') || systemContext.includes('=== MANAGER PROFILE ===')
+  const basePrompt = isManager ? MANAGER_SYSTEM_PROMPT : STUDY_SYSTEM_PROMPT
+
+  const response = await fetch('/api/groq', {
+    method: 'POST',
+    headers: await getAuthHeaders(),
+    signal,
+    body: JSON.stringify({
+      mode: 'chat',
+      stream: true,
+      prompt,
+      systemContext: `${basePrompt}\n\n${systemContext || ''}${getPreferenceContext()}`,
+      history
+    })
+  })
+
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}))
+    throw new Error(errData.error || 'Groq API error')
+  }
+
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.includes('text/event-stream') || !response.body) {
+    const data = await response.json()
+    const content = data.content || 'AI is unavailable right now.'
+    if (typeof onChunk === 'function') onChunk(content)
+    return content
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let accumulated = ''
+  let finalContent = ''
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+      for (const line of lines) {
+        const trimmed = line.trim()
+        if (!trimmed.startsWith('data:')) continue
+        const dataStr = trimmed.slice(5).trim()
+        if (!dataStr || dataStr === '[DONE]') continue
+        try {
+          const parsed = JSON.parse(dataStr)
+          if (parsed.delta) {
+            accumulated += parsed.delta
+            if (typeof onChunk === 'function') onChunk(accumulated)
+          }
+          if (parsed.done) {
+            finalContent = parsed.content || accumulated
+            if (parsed.provider) {
+              console.log(`%c[Axon AI Stream] Provider: ${parsed.provider} | Model: ${parsed.model} ${parsed.fallback ? '⚠️ [Fallback Active]' : '⚡ [Stream Active]'}`, 'color: #10b981; font-weight: bold; font-size: 11px;')
+            }
+          }
+        } catch (_) {}
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  return finalContent || accumulated || 'AI is unavailable right now.'
+}
+
 export async function analyzeImageWithGroq(base64Image, mimeType, prompt, history = [], systemContext = '') {
   const isManager = systemContext.includes('=== MANAGER AI CONTROL CENTER') || systemContext.includes('=== MANAGER PROFILE ===')
   const basePrompt = isManager ? MANAGER_SYSTEM_PROMPT : STUDY_SYSTEM_PROMPT

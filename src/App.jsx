@@ -17,6 +17,7 @@ const OnboardingPage = lazyWithRetry(routeLoaders['/onboarding'])
 const UpdatePasswordPage = lazyWithRetry(routeLoaders['/update-password'])
 const TermsPage = lazyWithRetry(routeLoaders['/terms'])
 const PrivacyPage = lazyWithRetry(routeLoaders['/privacy'])
+const SharedTimetablePage = lazyWithRetry(routeLoaders['/share/timetable'])
 const NotFoundPage = lazyWithRetry(routeLoaders['/not-found'])
 
 const HomePage = lazyWithRetry(routeLoaders['/home'])
@@ -180,6 +181,7 @@ export default function App() {
                   <Route path="/update-password" element={<UpdatePasswordPage />} />
                   <Route path="/terms" element={<TermsPage />} />
                   <Route path="/privacy" element={<PrivacyPage />} />
+                  <Route path="/share/timetable" element={<SharedTimetablePage />} />
 
                   <Route path="/" element={<LandingLayout />}>
                     <Route index element={<LandingHome />} />

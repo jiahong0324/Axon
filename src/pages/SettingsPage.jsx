@@ -19,6 +19,21 @@ import { fetchExerciseData } from '../lib/exerciseUtils'
 import { fetchNutritionData, formatMealTime } from '../lib/nutritionUtils'
 import { logActivity } from '../lib/logActivity'
 import { updateAuthCache } from '../components/ProtectedRoute'
+import {
+  Section,
+  Field,
+  ThemeSegment,
+  Segment,
+  ToggleRow,
+  PreferenceToggle,
+  MinuteSelector,
+  AttendanceMinuteSelector,
+  accentHex,
+  colorName,
+  backupRowKeys,
+  dedupeByKey,
+  safeParseArray
+} from '../components/settings/SettingsPrimitives'
 const tabs = [
   ['profile', 'Profile'],
   ['account', 'Account'],
@@ -1232,133 +1247,4 @@ export default function SettingsPage() {
     </main>
   </>
   )
-}
-
-function Section({ id, title, children }) { return <section id={id} className="card scroll-mt-24 space-y-4"><h2 className="section-header">{title}</h2>{children}</section> }
-function Field({ label, children }) { return <label className="block space-y-1"><span className="label">{label}</span>{children}</label> }
-
-function ThemeSegment({ value, onChange }) {
-  const options = [
-    { key: 'dark', label: '🌙 Dark', disabled: false },
-    { key: 'light', label: '☀️ Light', disabled: true, badge: 'Coming Soon' },
-    { key: 'system', label: '💻 System', disabled: true, badge: 'Coming Soon' },
-  ]
-  return (
-    <div>
-      <p className="label">Theme</p>
-      <div className="grid grid-cols-3 gap-2">
-        {options.map(({ key, label, disabled, badge }) => (
-          <button
-            key={key}
-            type="button"
-            disabled={disabled}
-            onClick={() => !disabled && onChange(key)}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-2 text-sm transition ${
-              value === key && !disabled
-                ? 'bg-gradient-to-r from-theme-500 to-purple-600 text-white'
-                : 'border border-white/10'
-            } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-          >
-            <span>{label}</span>
-            {badge && (
-              <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                {badge}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function Segment({ label, value, onChange, options }) {
-  return <div><p className="label">{label}</p><div className="flex flex-wrap gap-2">{options.map(opt => <button key={opt} className={`rounded-xl border px-3 py-2 capitalize ${value === opt ? 'border-theme-500 bg-theme-500/20' : 'border-white/10'}`} onClick={() => onChange(opt)}>{opt}</button>)}</div></div>
-}
-
-function ToggleRow({ label, checked, onChange }) {
-  return <div className="flex items-center justify-between rounded-xl border border-white/10 p-3"><span>{label}</span><ToggleSwitch isOn={checked} onToggle={() => onChange(!checked)} /></div>
-}
-
-function PreferenceToggle({ label, k }) {
-  const [checked, setChecked] = useState(() => localStorage.getItem(k) !== 'false')
-
-  useEffect(() => {
-    const handleSync = () => {
-      setChecked(localStorage.getItem(k) !== 'false')
-    }
-    window.addEventListener('preferences-synced', handleSync)
-    return () => window.removeEventListener('preferences-synced', handleSync)
-  }, [k])
-
-  return <ToggleRow label={label} checked={checked} onChange={next => { setChecked(next); updatePreference(null, k, next) }} />
-}
-
-function MinuteSelector({ value, onChange }) {
-  const [selected, setSelected] = useState(String(value))
-  const { t } = useLanguage()
-
-  useEffect(() => {
-    setSelected(String(value))
-  }, [value])
-
-  const mins = ['5', '10', '15', '20', '30']
-
-  return <div><p className="label">{t('settings.remindBeforeClass')}</p><div className="flex flex-wrap gap-2">{mins.map(v => <button key={v} onClick={() => { setSelected(v); onChange(v) }} className={`rounded-full px-4 py-2 text-sm ${selected === v ? 'bg-theme-500 text-white' : 'border border-white/10'}`}>{t(`settings.${v}min`)}</button>)}</div></div>
-}
-
-function AttendanceMinuteSelector({ value, onChange }) {
-  const [selected, setSelected] = useState(String(value))
-  const { t } = useLanguage()
-
-  useEffect(() => {
-    setSelected(String(value))
-  }, [value])
-
-  const mins = ['5', '10', '15', '20']
-
-  return <div><p className="label">Remind Before Class End</p><div className="flex flex-wrap gap-2">{mins.map(v => <button key={v} onClick={() => { setSelected(v); onChange(v) }} className={`rounded-full px-4 py-2 text-sm ${selected === v ? 'bg-theme-500 text-white' : 'border border-white/10'}`}>{t(`settings.${v}min`)}</button>)}</div></div>
-}
-
-function accentHex(color) {
-  return { blue: '#3B82F6', purple: '#8B5CF6', green: '#10B981', cyan: '#06B6D4', orange: '#F97316', red: '#EF4444', pink: '#EC4899' }[color] || '#3B82F6'
-}
-
-function colorName(value) {
-  if (!value?.startsWith?.('#')) return value || 'blue'
-  const normalized = value.toUpperCase()
-  const match = Object.entries({ blue: '#3B82F6', purple: '#8B5CF6', green: '#10B981', cyan: '#06B6D4', orange: '#F97316', red: '#EF4444', pink: '#EC4899' }).find(([, hex]) => hex === normalized)
-  return match?.[0] || 'blue'
-}
-
-const backupRowKeys = {
-  class: c => [c?.subject, c?.day, c?.start_time, c?.end_time, c?.class_type || '', c?.classroom || '', c?.date || ''].map(v => String(v || '').trim().toLowerCase()).join('|'),
-  assignment: a => [a?.title, a?.subject || '', a?.deadline || ''].map(v => String(v || '').trim().toLowerCase()).join('|'),
-  exam: e => [e?.subject, e?.exam_date || '', e?.start_time || '', e?.exam_type || 'Final'].map(v => String(v || '').trim().toLowerCase()).join('|'),
-  reminder: r => [r?.title, r?.reminder_time || '', r?.repeat_type || 'once'].map(v => String(v || '').trim().toLowerCase()).join('|'),
-  linked: p => String(p?.id || p?.name || '').trim().toLowerCase(),
-  semester: s => String(s?.name || s?.id || '').trim().toLowerCase()
-}
-
-function dedupeByKey(rows, keyFn) {
-  const seen = new Set()
-  const out = []
-  ;(rows || []).forEach(row => {
-    if (!row) return
-    const key = keyFn(row)
-    if (!key || seen.has(key)) return
-    seen.add(key)
-    out.push(row)
-  })
-  return out
-}
-
-function safeParseArray(raw) {
-  if (!raw) return []
-  try {
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
 }

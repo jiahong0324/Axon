@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 
 const DEFAULT_TITLE = 'Axon - Your Academic Life, Finally Organized'
 const DEFAULT_DESC = 'Axon brings your timetable, assignments, exams, and notes into one beautiful, AI-powered student dashboard. Plan your week, track coursework, and boost productivity.'
-const DEFAULT_IMAGE = 'https://axon-com.vercel.app/icons/logo.png'
+const DEFAULT_IMAGE = 'https://axon-com.vercel.app/icons/og-cover.jpg'
 const DOMAIN = 'https://axon-com.vercel.app'
 
 function setOrCreateMeta(attrName, attrValue, content) {
@@ -60,7 +60,7 @@ export default function SEO({
     setOrCreateMeta('name', 'twitter:title', pageTitle)
     setOrCreateMeta('name', 'twitter:description', description)
     setOrCreateMeta('name', 'twitter:image', image)
-    setOrCreateMeta('name', 'twitter:card', 'summary')
+    setOrCreateMeta('name', 'twitter:card', 'summary_large_image')
   }, [pageTitle, description, keywords, pageUrl, image, type])
 
   return null

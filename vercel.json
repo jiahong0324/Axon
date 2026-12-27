@@ -22,6 +22,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/((?!assets/|api/|icons/|manifest\\.json|favicon\\.ico|.*\\..*$).*)", "destination": "/index.html" }
   ]
 }

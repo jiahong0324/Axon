@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
 export default function Modal({
@@ -13,8 +13,12 @@ export default function Modal({
   panelClassName = '',
   fullScreenMobile = false
 }) {
+  const titleId = useId()
+  const panelRef = useRef(null)
+
   useEffect(() => {
     if (!isOpen) return
+    const previousFocus = document.activeElement
     const mainEl = document.querySelector('.main-content') || document.querySelector('main')
     const originalMainOverflow = mainEl ? mainEl.style.overflow : ''
     const originalBodyOverflow = document.body.style.overflow
@@ -22,6 +26,15 @@ export default function Modal({
     if (mainEl) mainEl.style.overflow = 'hidden'
     document.body.style.overflow = 'hidden'
     document.body.classList.add('modal-open')
+
+    requestAnimationFrame(() => {
+      const firstFocusable = panelRef.current?.querySelector('input, select, textarea, button, [tabindex]:not([tabindex="-1"])')
+      if (firstFocusable && typeof firstFocusable.focus === 'function') {
+        firstFocusable.focus({ preventScroll: true })
+      } else {
+        panelRef.current?.focus({ preventScroll: true })
+      }
+    })
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onClose?.()
@@ -33,6 +46,9 @@ export default function Modal({
       document.body.style.overflow = originalBodyOverflow
       document.body.classList.remove('modal-open')
       window.removeEventListener('keydown', handleKeyDown)
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        previousFocus.focus({ preventScroll: true })
+      }
     }
   }, [isOpen, onClose])
 
@@ -72,12 +88,19 @@ export default function Modal({
       onTouchEnd={e => e.stopPropagation()}
       onWheel={e => e.stopPropagation()}
     >
-      <div className={`glass flex ${panelHeight} w-full max-w-full box-border flex-col overflow-hidden overflow-x-hidden ${panelRounded} border-t sm:border border-white/10 p-4 sm:p-6 pb-[max(env(safe-area-inset-bottom,0px),1.75rem)] sm:pb-6 transition-[max-width,width,transform] duration-300 ease-out overscroll-contain touch-pan-y ${maxWidth} ${panelClassName}`}>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        tabIndex={-1}
+        className={`glass flex ${panelHeight} w-full max-w-full box-border flex-col overflow-hidden overflow-x-hidden ${panelRounded} border-t sm:border border-white/10 p-4 sm:p-6 pb-[max(env(safe-area-inset-bottom,0px),1.75rem)] sm:pb-6 transition-[max-width,width,transform] duration-300 ease-out overscroll-contain touch-pan-y outline-none ${maxWidth} ${panelClassName}`}
+      >
         {/* Mobile sheet drag handle */}
         <div className="w-10 h-1 bg-white/20 rounded-full mx-auto mb-2 shrink-0 sm:hidden" />
         <div className="mb-3 sm:mb-4 flex shrink-0 items-center justify-between gap-3 min-w-0 w-full">
-          <h2 className="text-base sm:text-lg font-semibold truncate flex-1 min-w-0">{title}</h2>
-          <button type="button" onClick={onClose} className="!min-h-0 !min-w-0 h-8 w-8 sm:h-9 sm:w-9 shrink-0 flex items-center justify-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white transition-colors">
+          <h2 id={titleId} className="text-base sm:text-lg font-semibold truncate flex-1 min-w-0">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close modal" className="!min-h-0 !min-w-0 h-8 w-8 sm:h-9 sm:w-9 shrink-0 flex items-center justify-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white transition-colors">
             <X className="h-5 w-5" />
           </button>
         </div>

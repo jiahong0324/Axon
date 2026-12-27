@@ -139,7 +139,7 @@ export function createStudentReportDoc({
     'No exam records.'
   )
 
-  // Add TAR UMT Exam Results Section
+  // Add Exam Results & Semester Record Section
   const semCourseRows = []
   activeSemesters.forEach(sem => {
     const semName = sem.name || sem.semester_name || 'Semester'
@@ -155,15 +155,16 @@ export function createStudentReportDoc({
     })
   })
 
+  const universityLabel = (student.university || '').trim()
   let subtitle = null
   if (semCourseRows.length > 0) {
     const { cgpa, overallCredits } = calculateOverallCGPA(activeSemesters)
     const standing = getAcademicStanding(cgpa, overallCredits)
-    subtitle = `TAR UMT Standing: Cumulative CGPA ${cgpa} (${overallCredits} Credits) · ${standing.title}`
+    subtitle = `${universityLabel ? `${universityLabel} ` : ''}Academic Standing: Cumulative CGPA ${cgpa} (${overallCredits} Credits) · ${standing.title}`
   }
 
   addSection(
-    'TAR UMT Exam Results & Semester Record',
+    universityLabel ? `${universityLabel} — Exam Results & Semester Record` : 'Exam Results & Semester Record',
     ['Semester', 'Code', 'Course Name', 'Credits', 'Grade'],
     semCourseRows,
     'No semester exam result records.',

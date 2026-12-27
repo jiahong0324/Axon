@@ -1,9 +1,10 @@
-import { ChevronDown, MapPin, Plus, Sparkles, Trash2, Pencil } from 'lucide-react'
+import { ChevronDown, Download, MapPin, Plus, Sparkles, Trash2, Pencil } from 'lucide-react'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import EmptyState from '../components/EmptyState'
 import { useConfirmDialog } from '../components/ConfirmModal'
 import Modal from '../components/Modal'
 import { useToast } from '../components/Toast'
+import { buildExamsIcs, downloadIcsFile } from '../lib/icsExport'
 import { logActivity } from '../lib/logActivity'
 import { clearCache, readCache, writeCache } from '../lib/cache'
 import { compactSessionIfNeeded, isBadRequestError } from '../lib/sessionRepair'
@@ -259,6 +260,18 @@ export default function ExamPage() {
               </button>
 
               <div className="hidden md:flex flex-row gap-2">
+                {exams.length > 0 && (
+                  <button
+                    className="btn-secondary justify-center px-3 text-sm"
+                    onClick={() => {
+                      downloadIcsFile(buildExamsIcs(upcoming.length > 0 ? upcoming : exams), 'axon-exams.ics')
+                      showToast('Exam calendar (.ics) downloaded!', 'success')
+                    }}
+                    title="Export exams to calendar (.ics)"
+                  >
+                    <Download className="h-4 w-4 shrink-0" /> <span className="truncate">Export .ics</span>
+                  </button>
+                )}
                 <button className="btn-import justify-center px-3 text-sm" onClick={() => setAnalyzerOpen(true)}><Sparkles className="h-4 w-4 shrink-0" /> <span className="truncate">{t('exams.extract')}</span></button>
                 <button className="btn-add justify-center px-3 text-sm" onClick={() => setModal(true)}><Plus className="h-4 w-4 shrink-0" /> <span className="truncate">{t('exams.add')}</span> <span className="h-5 w-px bg-white/25 mx-1" /><ChevronDown className="h-4 w-4 shrink-0" /></button>
               </div>

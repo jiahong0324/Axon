@@ -112,31 +112,12 @@ export default function ManagerSettingsPage() {
             </select>
           </Field>
           <p className="label mt-2">Theme</p>
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { key: 'dark', label: 'Dark', disabled: false },
-              { key: 'light', label: 'Light', disabled: true, badge: 'Coming Soon' },
-              { key: 'system', label: 'System', disabled: true, badge: 'Coming Soon' },
-            ].map(({ key, label, disabled, badge }) => (
-              <button
-                key={key}
-                type="button"
-                disabled={disabled}
-                onClick={() => !disabled && themeCtx.setTheme(key)}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-2 text-sm capitalize ${
-                  themeCtx.theme === key && !disabled
-                    ? 'bg-amber-500 text-white'
-                    : 'border border-white/10'
-                } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-              >
-                <span>{label}</span>
-                {badge && (
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                    {badge}
-                  </span>
-                )}
-              </button>
-            ))}
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
+            <div>
+              <p className="font-semibold text-white">Axon Midnight Dark</p>
+              <p className="text-xs text-slate-400">Unified dark workspace with manager amber contrast.</p>
+            </div>
+            <span className="shrink-0 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">Active</span>
           </div>
           <p className="label mt-4">Font size</p>
           <div className="flex flex-wrap gap-2">

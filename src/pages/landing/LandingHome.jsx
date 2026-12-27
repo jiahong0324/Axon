@@ -1,50 +1,109 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
-import { ArrowRight, Calendar, CheckCircle, Target, Sparkles, Bell, BookOpen, Smartphone, AlertCircle, Dumbbell } from 'lucide-react'
+import { ArrowRight, Award, Calendar, CheckCircle, Flame, Play, Sparkles, Bell, BookOpen, Smartphone, AlertCircle, Dumbbell } from 'lucide-react'
 import { SectionIntro } from './LandingShared'
 import { supabase, createProfile } from '../../lib/supabase'
 import { useToast } from '../../components/Toast'
+import { useLanguage } from '../../components/LanguageProvider'
 import SEO from '../../components/SEO'
 import Modal from '../../components/Modal'
+import PromoVideoSection from './PromoVideoSection'
 import LandingShowcase from './LandingShowcase'
 import LandingTestimonials from './LandingTestimonials'
+
+const LANDING_COPY = {
+  en: {
+    eyebrow: 'All-in-one AI student platform',
+    heroTitle: 'Your academic life, organized in one place.',
+    heroDesc: 'Import timetables from screenshots, share free slots with friends, track assignments, exams, CGPA, health streaks, and meals — backed by a streaming AI study helper.',
+    ctaDashboard: 'Go to Dashboard',
+    ctaStart: 'Get Started',
+    ctaWatch: 'Watch 45s Demo',
+    ctaInstall: 'Install App',
+    stat1Label: 'Core Modules',
+    stat2Label: 'Streaming AI',
+    stat3Label: 'Multi-device',
+    featuresEyebrow: 'Features',
+    featuresTitle: 'Everything students need to stay ahead',
+    featuresDesc: 'Built for real campus routines — from screenshot timetable import and CGPA simulation to AI food scanning and focus blocks.',
+    howEyebrow: 'How it works',
+    howTitle: 'Start simple, then let Axon keep you steady',
+    howDesc: 'Quick setup, clear tracking, and fewer forgotten deadlines across every semester.'
+  },
+  zh: {
+    eyebrow: '一体化 AI 大学生效率平台',
+    heroTitle: '你的大学生活，一个平台全搞定。',
+    heroDesc: '支持截图导入课表、好友找共同空档、导出日历、追踪作业与考试、多高校 CGPA 模拟、运动连胜与 AI 拍照识餐，还有流式 AI 学习助手随时待命。',
+    ctaDashboard: '进入工作台',
+    ctaStart: '立即免费开始',
+    ctaWatch: '看 45 秒宣传片',
+    ctaInstall: '安装到手机',
+    stat1Label: '核心学习模块',
+    stat2Label: '流式 AI 助手',
+    stat3Label: '多端云同步',
+    featuresEyebrow: '核心功能',
+    featuresTitle: '覆盖大学日常的每一环',
+    featuresDesc: '从截图一键建课表、多高校 GPA 模拟到 AI 识餐打卡与番茄专注计时，告别在五六个 App 间来回切换。',
+    howEyebrow: '上手流程',
+    howTitle: '三步开启井井有条的新学期',
+    howDesc: '极简配置、清晰追踪，让每门课的作业与考试都尽在掌握。'
+  },
+  bm: {
+    eyebrow: 'Platform pelajar AI serba lengkap',
+    heroTitle: 'Kehidupan akademik anda, tersusun di satu tempat.',
+    heroDesc: 'Import jadual daripada tangkapan skrin, cari masa lapang bersama rakan, jejak tugasan, peperiksaan, CGPA, kesihatan & pemakanan, serta pembantu belajar AI masa nyata.',
+    ctaDashboard: 'Ke Papan Pemuka',
+    ctaStart: 'Mula Sekarang',
+    ctaWatch: 'Tonton Demo 45s',
+    ctaInstall: 'Pasang Aplikasi',
+    stat1Label: 'Modul Utama',
+    stat2Label: 'AI Masa Nyata',
+    stat3Label: 'Segerak Awan',
+    featuresEyebrow: 'Ciri Utama',
+    featuresTitle: 'Semua keperluan pelajar untuk kekal teratur',
+    featuresDesc: 'Direka untuk rutin kampus sebenar — daripada import jadual & simulator CGPA hingga pengimbas makanan AI dan pemasa fokus.',
+    howEyebrow: 'Cara ia berfungsi',
+    howTitle: 'Mula dengan mudah, kekal konsisten setiap semester',
+    howDesc: 'Persediaan pantas, penjejakan jelas, dan tiada lagi tarikh akhir yang terlepas.'
+  }
+}
 
 const features = [
   {
     icon: Calendar,
-    title: 'Smart Timetable',
-    desc: 'Build a clear weekly schedule for lectures, tutorials, practicals, study sessions, and campus commitments.',
+    title: 'Smart Timetable, OCR & Free-Slot Sharing',
+    desc: 'Import schedules from screenshots, export .ics to Apple/Google Calendar, share read-only links, and find common free slots with classmates.',
     tone: 'bg-theme-100 text-theme-700 dark:bg-theme-500/15 dark:text-theme-300'
   },
   {
-    icon: CheckCircle,
-    title: 'Assignment Tracker',
-    desc: 'Organize coursework by subject, deadline, priority, and status so important work never disappears.',
-    tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+    icon: Flame,
+    title: 'Health Streaks & AI Food Scanner',
+    desc: 'Build workout consistency with XP, 5-slot streak freeze shields, and snap meal photos to log calories and macros automatically with Vision AI.',
+    tone: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300'
   },
   {
-    icon: Target,
-    title: 'Exam Planner',
-    desc: 'Keep exam dates, venues, notes, preparation plans, and countdowns in one easy-to-review place.',
+    icon: Award,
+    title: 'Multi-University CGPA & Mark Simulator',
+    desc: 'Switch between TAR UMT, Malaysian Public, Private, or International 4.0 grading scales, import result slips, and simulate course marks live.',
     tone: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300'
   },
   {
     icon: Sparkles,
-    title: 'AI Study Helper',
-    desc: 'Get explanations, summaries, study prompts, and revision support when you need a faster way forward.',
+    title: 'Streaming AI Study Helper (Voice & Vision)',
+    desc: 'Organize chats by subject with instant streaming answers, LaTeX math, Whisper voice input, and safe one-click account actions with Undo.',
     tone: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
   },
   {
-    icon: Bell,
-    title: 'Smart Reminders',
-    desc: 'Set reminders for deadlines, class starts, exam preparation, daily study routines, and personal tasks.',
-    tone: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+    icon: CheckCircle,
+    title: 'Assignments, Exams & Focus Timer',
+    desc: 'Track deadlines, exam venues, and countdowns alongside a built-in Pomodoro focus timer that rewards XP for deep study blocks.',
+    tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
   },
   {
-    icon: BookOpen,
-    title: 'Student Blog',
-    desc: 'Read practical articles about planning, revision, productivity, campus habits, and academic confidence.',
-    tone: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300'
+    icon: Bell,
+    title: 'Timezone-Aware Push Reminders',
+    desc: 'Get background Web Push alerts before lectures, attendance codes, exams, and coursework deadlines — even when the browser is closed.',
+    tone: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
   }
 ]
 
@@ -177,6 +236,8 @@ export default function LandingHome() {
   const { hasSession } = useOutletContext()
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const { language } = useLanguage()
+  const copy = LANDING_COPY[language] || LANDING_COPY.en
   const [guestLoading, setGuestLoading] = useState(false)
   const [showInstallGuide, setShowInstallGuide] = useState(false)
   const [activeTab, setActiveTab] = useState('ios')
@@ -279,53 +340,64 @@ export default function LandingHome() {
         <div className="relative mx-auto grid max-w-7xl gap-12 px-5 py-16 md:px-8 md:py-20 lg:grid-cols-[1fr_0.9fr] lg:items-center">
           <div>
             <p className="mb-5 inline-flex rounded-full border border-theme-200 bg-theme-50 px-4 py-2 text-sm font-semibold text-theme-700 dark:border-theme-400/20 dark:bg-theme-500/10 dark:text-theme-300">
-              Student productivity platform
+              {copy.eyebrow}
             </p>
             <h1 className="font-heading text-4xl font-extrabold leading-tight tracking-tight text-slate-950 md:text-6xl dark:text-white">
-              Your academic life, organized in one place.
+              {copy.heroTitle}
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600 dark:text-slate-300">
-              Plan your timetable, track assignments, prepare for exams, read study blogs, and get AI-powered learning support from a clean student dashboard.
+              {copy.heroDesc}
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
               {hasSession ? (
                 <Link to="/onboarding" className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-theme-600 px-7 text-base font-bold text-white shadow-xl shadow-theme-600/20 transition hover:bg-theme-700">
-                  Go to Dashboard <ArrowRight className="h-5 w-5" />
+                  {copy.ctaDashboard} <ArrowRight className="h-5 w-5" />
                 </Link>
               ) : (
                 <>
                   <Link to="/register" className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl bg-theme-600 px-7 text-base font-bold text-white shadow-xl shadow-theme-600/20 transition hover:bg-theme-700">
-                    Get Started <ArrowRight className="h-5 w-5" />
+                    {copy.ctaStart} <ArrowRight className="h-5 w-5" />
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('axon:play-promo-video'))}
+                    className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl border border-theme-500/30 bg-theme-500/10 px-6 text-base font-bold text-theme-200 transition hover:bg-theme-500/20"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    {copy.ctaWatch}
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleInstallClick()}
                     className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 text-base font-bold text-slate-800 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
                   >
                     <Smartphone className="h-5 w-5 text-theme-600 dark:text-theme-400" />
-                    Install App
+                    {copy.ctaInstall}
                   </button>
                 </>
               )}
             </div>
             <div className="mt-10 grid max-w-2xl grid-cols-3 gap-4">
-              <HeroStat value="6" label="Study tools" />
-              <HeroStat value="24/7" label="AI support" />
-              <HeroStat value="Cloud Sync" label="Multi-device" />
+              <HeroStat value="8+" label={copy.stat1Label} />
+              <HeroStat value="24/7" label={copy.stat2Label} />
+              <HeroStat value="Cloud Sync" label={copy.stat3Label} />
             </div>
           </div>
           <DashboardPreview />
         </div>
       </section>
 
+      {/* Official 45s Promo Video Showcase */}
+      <PromoVideoSection />
+
       {/* Real Product Screenshots & Interactive Tour */}
       <LandingShowcase />
 
       <section className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-20 border-t border-slate-200 dark:border-white/10">
         <SectionIntro
-          eyebrow="Features"
-          title="Everything students need to stay ahead"
-          desc="Axon keeps your academic details visible, structured, and easy to act on from the first week of class to exam season."
+          eyebrow={copy.featuresEyebrow}
+          title={copy.featuresTitle}
+          desc={copy.featuresDesc}
         />
         <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {features.map(feature => <FeatureCard key={feature.title} feature={feature} />)}
@@ -335,9 +407,9 @@ export default function LandingHome() {
       <section className="border-y border-slate-200 bg-white dark:border-white/10 dark:bg-slate-900/50">
         <div className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-20">
           <SectionIntro
-            eyebrow="How it works"
-            title="Start simple, then let Axon keep you steady"
-            desc="The workflow is built for real student routines: quick setup, clear tracking, and fewer forgotten tasks."
+            eyebrow={copy.howEyebrow}
+            title={copy.howTitle}
+            desc={copy.howDesc}
           />
           <div className="mt-10 grid gap-5 md:grid-cols-3">
             <Step number="01" title="Create your account" desc="Set up your student profile and choose the theme that feels right for your workspace." />
