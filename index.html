@@ -6,7 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="description" content="Axon brings your timetable, assignments, exams, and notes into one beautiful, AI-powered student dashboard. Plan your week, track coursework, and boost productivity." />
     <meta name="keywords" content="student planner, academic dashboard, timetable app, assignment tracker, exam countdown, student productivity, AI study helper, university planner" />
-    <meta name="theme-color" content="#0A0F1E" />
+    <meta name="theme-color" content="#0A0F1E" />
+    <meta name="color-scheme" content="dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Axon" />
@@ -34,7 +35,9 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" />
+    <link id="google-fonts-css" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" media="print" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" /></noscript>
     <meta property="og:title" content="Axon - Your Academic Life, Finally Organized" />
     <meta property="og:description" content="Axon brings your timetable, assignments, exams, CGPA, health streaks, and streaming AI study helper into one installable student workspace." />
     <meta property="og:image" content="https://axon-com.vercel.app/icons/og-cover.jpg" />
@@ -48,10 +51,11 @@
     <meta name="twitter:image" content="https://axon-com.vercel.app/icons/og-cover.jpg" />
     <title>Axon - Your Academic Life, Finally Organized</title>
     <style>
-      body, html {
-        margin: 0;
-        padding: 0;
-        background-color: #0A0F1E;
+      body, html {
+        margin: 0;
+        padding: 0;
+        background-color: #0A0F1E;
+        color-scheme: dark;
       }
       html[data-theme='light'] body, html[data-theme='light'] {
         background-color: #f8fafc;
@@ -124,20 +128,68 @@
           document.documentElement.setAttribute('data-accent', accent);
         } catch (e) {}
 
-        window.hidePrerenderSplash = function() {
-          var el = document.getElementById('prerender-splash');
-          if (el && !el.classList.contains('is-hidden')) {
-            el.classList.add('is-hidden');
-            setTimeout(function() {
-              if (el && el.parentNode) el.parentNode.removeChild(el);
-            }, 550);
-          }
-        };
-
-        // Leave the splash in place while auth/data initialize; route components dismiss it
-        // as soon as the first usable screen is ready. This is only a last-resort escape hatch.
-        setTimeout(function() {
-          if (window.hidePrerenderSplash) window.hidePrerenderSplash();
+        var googleFontsLink = document.getElementById('google-fonts-css');
+        if (googleFontsLink) {
+          var activateFonts = function() {
+            googleFontsLink.media = 'all';
+          };
+          if (googleFontsLink.sheet) {
+            activateFonts();
+          } else {
+            googleFontsLink.addEventListener('load', activateFonts, { once: true });
+          }
+        }
+
+        var pendingAppCss = 0;
+        var splashDismissRequested = false;
+
+        function dismissSplashNow() {
+          var el = document.getElementById('prerender-splash');
+          if (el && !el.classList.contains('is-hidden')) {
+            el.classList.add('is-hidden');
+            setTimeout(function() {
+              if (el && el.parentNode) el.parentNode.removeChild(el);
+            }, 550);
+          }
+        }
+
+        window.__registerAsyncAppCss = function(link) {
+          if (!link || link.getAttribute('data-css-tracked') === '1') return;
+          link.setAttribute('data-css-tracked', '1');
+          if (link.sheet) {
+            link.media = 'all';
+            return;
+          }
+          var settled = false;
+          var finish = function() {
+            if (settled) return;
+            settled = true;
+            link.media = 'all';
+            pendingAppCss = Math.max(0, pendingAppCss - 1);
+            if (pendingAppCss === 0 && splashDismissRequested) {
+              requestAnimationFrame(function() {
+                requestAnimationFrame(dismissSplashNow);
+              });
+            }
+          };
+          pendingAppCss += 1;
+          link.addEventListener('load', finish, { once: true });
+          link.addEventListener('error', finish, { once: true });
+          setTimeout(finish, 4000);
+        };
+
+        window.hidePrerenderSplash = function() {
+          splashDismissRequested = true;
+          if (pendingAppCss === 0) {
+            dismissSplashNow();
+          }
+        };
+
+        // Leave the splash in place while auth/data initialize; route components dismiss it
+        // as soon as the first usable screen is ready. This is only a last-resort escape hatch.
+        setTimeout(function() {
+          pendingAppCss = 0;
+          dismissSplashNow();
         }, 15000);
       })();
     </script>
@@ -146,7 +198,15 @@
     <div id="prerender-splash">
       <img src="/icons/logo.png" alt="Axon Logo" loading="eager" fetchpriority="high" decoding="sync" />
     </div>
-    <div id="root"></div>
+    <div id="root"></div>
+    <script>
+      (function() {
+        var links = document.querySelectorAll('link[data-app-css="true"]');
+        for (var i = 0; i < links.length; i++) {
+          if (window.__registerAsyncAppCss) window.__registerAsyncAppCss(links[i]);
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
     <!-- deploy: meal-time-enhancements -->
   </body>
