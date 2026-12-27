@@ -8,7 +8,7 @@ import { useTheme } from '../components/ThemeProvider'
 import { useToast } from '../components/Toast'
 import { supabase } from '../lib/supabase'
 import { initials, formatTime } from '../lib/utils'
-import { registerPushSubscription } from '../lib/pushNotifications'
+import { registerPushSubscription, unregisterPushSubscription } from '../lib/pushNotifications'
 import { updatePreference } from '../lib/preferences'
 import { clearCache, readCache } from '../lib/cache'
 import { METADATA_INLINE_LIMIT_BYTES, estimateMetadataBytes } from '../lib/sessionRepair'
@@ -902,6 +902,7 @@ export default function SettingsPage() {
     if (!await confirm({ title: 'Delete account?', message: 'This permanently deletes your Axon account. Please confirm before continuing.', confirmText: 'Delete account' })) return
     
     try {
+      await unregisterPushSubscription({ all: true })
       const { error } = await supabase.rpc('delete_user')
       if (error) throw error
 
@@ -914,6 +915,7 @@ export default function SettingsPage() {
   }
 
   async function globalSignOut() {
+    await unregisterPushSubscription({ all: true })
     markExplicitLogout()
     await supabase.auth.signOut({ scope: 'global' })
     navigate('/login')

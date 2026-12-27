@@ -124,3 +124,47 @@ async function registerPushSubscriptionOnce(user) {
     throw error
   }
 }
+
+export async function unregisterPushSubscription({ all = false } = {}) {
+  try {
+    const deviceId = localStorage.getItem('axon_device_id') || ''
+    let endpoint = ''
+    let existingSubscription = null
+
+    if ('serviceWorker' in navigator && 'PushManager' in window) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration()
+        if (reg?.pushManager) {
+          existingSubscription = await reg.pushManager.getSubscription()
+          endpoint = existingSubscription?.endpoint || ''
+        }
+      } catch (err) {
+        console.warn('Could not inspect push subscription during logout:', err)
+      }
+    }
+
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session?.access_token && (all || endpoint || deviceId)) {
+      await fetch('/api/subscribe', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify(all ? { all: true } : { endpoint, deviceId })
+      }).catch(err => {
+        console.warn('Could not delete server push subscription:', err)
+      })
+    }
+
+    if (existingSubscription) {
+      await existingSubscription.unsubscribe().catch(() => {})
+    }
+  } catch (error) {
+    console.warn('Error unregistering push subscription:', error)
+  } finally {
+    try {
+      localStorage.setItem('axon_push_registered', 'false')
+    } catch (_) {}
+  }
+}

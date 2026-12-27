@@ -140,7 +140,7 @@ export default function OnboardingPage() {
   if (loading) return <div className="min-h-screen bg-[radial-gradient(circle_at_top,#E0E7FF,#EEF4FB_55%)] dark:bg-[radial-gradient(circle_at_top,#1E1040,#0F172A_55%)] flex items-center justify-center text-slate-900 dark:text-white transition-colors duration-300"><Loader2 className="h-8 w-8 animate-spin text-theme-500" /></div>
 
   return (
-    <div className="flex h-screen overflow-y-auto items-center justify-center bg-[radial-gradient(circle_at_top,#E0E7FF,#EEF4FB_55%)] dark:bg-[radial-gradient(circle_at_top,#1E1040,#0F172A_55%)] p-4 text-slate-900 dark:text-white scrollbar-hide transition-colors duration-300">
+    <div className="flex h-screen h-[100dvh] overflow-y-auto items-center justify-center bg-[radial-gradient(circle_at_top,#E0E7FF,#EEF4FB_55%)] dark:bg-[radial-gradient(circle_at_top,#1E1040,#0F172A_55%)] p-4 text-slate-900 dark:text-white scrollbar-hide transition-colors duration-300">
       <div className="glass w-full max-w-lg animate-slideUpFade rounded-3xl p-8 shadow-2xl md:p-10">
         
         {/* Progress Bar */}

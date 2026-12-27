@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { initials } from '../lib/utils'
 import { useLanguage } from './LanguageProvider'
 import { markExplicitLogout } from '../lib/authEvents'
+import { unregisterPushSubscription } from '../lib/pushNotifications'
 import { prefetchRoute } from '../lib/routePrefetch'
 
 const FeedbackModal = lazy(() => import('./FeedbackModal'))
@@ -31,6 +32,7 @@ export default function Sidebar({ user }) {
   const moreItems = navItems.filter(item => ['Assignments', 'Exams', 'Results', 'Reminders', 'Settings'].includes(item.label))
 
   async function logout() {
+    await unregisterPushSubscription()
     markExplicitLogout()
     await supabase.auth.signOut()
     navigate('/login')

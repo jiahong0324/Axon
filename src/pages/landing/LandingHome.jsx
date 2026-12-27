@@ -180,7 +180,9 @@ export default function LandingHome() {
   const [guestLoading, setGuestLoading] = useState(false)
   const [showInstallGuide, setShowInstallGuide] = useState(false)
   const [activeTab, setActiveTab] = useState('ios')
-  const [deferredPrompt, setDeferredPrompt] = useState(null)
+  const [deferredPrompt, setDeferredPrompt] = useState(() =>
+    typeof window !== 'undefined' ? window.__axonDeferredInstallPrompt || null : null
+  )
 
   useEffect(() => {
     const ua = navigator.userAgent || ''
@@ -192,12 +194,18 @@ export default function LandingHome() {
       setActiveTab('ios')
     }
 
+    const syncPrompt = () => setDeferredPrompt(window.__axonDeferredInstallPrompt || null)
     const handler = (e) => {
       e.preventDefault()
+      window.__axonDeferredInstallPrompt = e
       setDeferredPrompt(e)
     }
     window.addEventListener('beforeinstallprompt', handler)
-    return () => window.removeEventListener('beforeinstallprompt', handler)
+    window.addEventListener('axon-install-prompt-ready', syncPrompt)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handler)
+      window.removeEventListener('axon-install-prompt-ready', syncPrompt)
+    }
   }, [])
 
   const handleInstallClick = async (tabPreference) => {

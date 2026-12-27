@@ -39,7 +39,33 @@ export default function HomePage() {
   const [tip, setTip] = useState('')
   const [tipLoading, setTipLoading] = useState(false)
   const [announcements, setAnnouncements] = useState([])
-  const [banner, setBanner] = useState(() => localStorage.getItem('axon_pwa_dismissed') !== 'true')
+  const isStandalone = useMemo(() => {
+    if (typeof window === 'undefined') return false
+    return (
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
+      window.navigator?.standalone === true
+    )
+  }, [])
+  const devicePlatform = useMemo(() => {
+    const ua = navigator.userAgent || ''
+    if (/android/i.test(ua)) return 'android'
+    if (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      return 'ios'
+    }
+    return 'desktop'
+  }, [])
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(() =>
+    typeof window !== 'undefined' ? window.__axonDeferredInstallPrompt || null : null
+  )
+  const [banner, setBanner] = useState(() => {
+    if (typeof window === 'undefined') return false
+    const installed =
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
+      window.navigator?.standalone === true
+    return !installed && localStorage.getItem('axon_pwa_dismissed') !== 'true'
+  })
   const [notificationPermission, setNotificationPermission] = useState('Notification' in window ? Notification.permission : 'unsupported')
   const [enablingNotifications, setEnablingNotifications] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -65,6 +91,38 @@ export default function HomePage() {
     window.addEventListener('axon_announcements_updated', handleUpdate)
     return () => window.removeEventListener('axon_announcements_updated', handleUpdate)
   }, [])
+  useEffect(() => {
+    const syncInstallPrompt = () => {
+      setDeferredInstallPrompt(window.__axonDeferredInstallPrompt || null)
+    }
+    const handleInstalled = () => {
+      setDeferredInstallPrompt(null)
+      setBanner(false)
+    }
+    window.addEventListener('axon-install-prompt-ready', syncInstallPrompt)
+    window.addEventListener('axon-app-installed', handleInstalled)
+    return () => {
+      window.removeEventListener('axon-install-prompt-ready', syncInstallPrompt)
+      window.removeEventListener('axon-app-installed', handleInstalled)
+    }
+  }, [])
+
+  async function triggerPwaInstall() {
+    const promptEvent = deferredInstallPrompt || window.__axonDeferredInstallPrompt
+    if (!promptEvent) return
+    try {
+      promptEvent.prompt()
+      const { outcome } = await promptEvent.userChoice
+      if (outcome === 'accepted') {
+        window.__axonDeferredInstallPrompt = null
+        setDeferredInstallPrompt(null)
+        setBanner(false)
+      }
+    } catch (err) {
+      console.warn('PWA install prompt error:', err)
+    }
+  }
+
   useEffect(() => {
     const syncNotificationPermission = () => {
       if ('Notification' in window && document.visibilityState !== 'hidden') {
@@ -345,10 +403,34 @@ export default function HomePage() {
     <>
       <SEO title="Home | Axon" description="View today's class schedule, active assignment deadlines, exam countdowns, and AI study tips." />
       <main className="home-dashboard main-content scrollbar-hide">
-      {banner && (
+      {banner && !isStandalone && (devicePlatform !== 'desktop' || deferredInstallPrompt) && (
         <div className="card mb-5 flex items-center justify-between gap-3 border-theme-500/30">
-          <p className="text-sm">📲 Add Axon to your home screen! On iOS, tap Share then Add to Home Screen.</p>
-          <button className="rounded-lg p-2 hover:bg-white/5" onClick={() => { localStorage.setItem('axon_pwa_dismissed', 'true'); setBanner(false) }}><X className="h-5 w-5" /></button>
+          <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm">
+              {devicePlatform === 'ios'
+                ? '📲 Add Axon to your home screen! Tap Share in Safari, then choose Add to Home Screen.'
+                : deferredInstallPrompt
+                  ? '📲 Install Axon on your device for full-screen access and instant notifications.'
+                  : '📲 Install Axon as an app: tap the browser menu (⋮) and choose "Install app" or "Add to Home screen".'}
+            </p>
+            {deferredInstallPrompt && (
+              <button
+                type="button"
+                className="btn-primary shrink-0 !min-h-[40px] px-4 py-2 text-xs"
+                onClick={triggerPwaInstall}
+              >
+                Install App
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss install banner"
+            className="rounded-lg p-2 hover:bg-white/5 shrink-0"
+            onClick={() => { localStorage.setItem('axon_pwa_dismissed', 'true'); setBanner(false) }}
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
       )}
 

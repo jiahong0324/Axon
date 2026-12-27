@@ -146,7 +146,7 @@ export default async function handler(req, res) {
             announcement_id: annId,
             title: title.trim(),
             body: pushBody,
-            url: annId ? `/?open_announcement=${annId}` : '/'
+            url: annId ? `/home?open_announcement=${annId}` : '/home'
           })
 
           const sendPromises = uniqueSubs.map(async sub => {

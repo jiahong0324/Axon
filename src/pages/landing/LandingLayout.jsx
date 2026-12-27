@@ -42,7 +42,7 @@ export default function LandingLayout() {
         const session = data?.session || null
         setHasSession(!!session)
         if (session && !isViewing) {
-          navigate('/home', { replace: true })
+          navigate(`/home${location.search || ''}`, { replace: true })
         } else {
           setSessionLoading(false)
         }
@@ -55,7 +55,7 @@ export default function LandingLayout() {
       const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
         setHasSession(!!session)
         if (session && !isViewing) {
-          navigate('/home', { replace: true })
+          navigate(`/home${location.search || ''}`, { replace: true })
         }
       })
 
@@ -70,7 +70,7 @@ export default function LandingLayout() {
       clearTimeout(timer)
       setSessionLoading(false)
     }
-  }, [navigate, isViewing])
+  }, [navigate, isViewing, location.search])
 
   useEffect(() => {
     if (!sessionLoading && (!hasSession || isViewing)) {
@@ -97,7 +97,7 @@ export default function LandingLayout() {
   ]
 
   return (
-    <div id="main-scroll-container" className="h-screen overflow-y-auto bg-slate-50 text-slate-950 scrollbar-hide dark:bg-slate-950 dark:text-white">
+    <div id="main-scroll-container" className="h-screen h-[100dvh] overflow-y-auto bg-slate-50 text-slate-950 scrollbar-hide dark:bg-slate-950 dark:text-white">
       <header className="pt-safe sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/90">
         <nav className="relative mx-auto flex max-w-7xl items-center justify-between px-5 py-4 md:px-8">
           <Link to="/" className="flex items-center gap-3" aria-label="Axon home">

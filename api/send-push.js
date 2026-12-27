@@ -150,7 +150,7 @@ async function processSubscription(sub, context) {
         pushPayload({
           title: `Class starting in ${notifyMinutes} min!`,
           body: `${cls.subject} [${cls.class_type}] at ${cls.classroom || 'TBA'}`,
-          url: '/'
+          url: '/timetable'
         }, notificationKey(`class_${cls.id}`, context.todayDate))
       })
   }
@@ -186,7 +186,7 @@ async function processSubscription(sub, context) {
         pushPayload({
           title: 'Attendance Reminder!',
           body: `${cls.subject} is ending in ${attendanceMinutes} min. Don't forget to take the attendance code!`,
-          url: '/'
+          url: '/timetable'
         }, notificationKey(`attendance_${cls.id}`, context.todayDate))
       })
   }

@@ -143,7 +143,7 @@ export default function AuthPage({ mode = 'login' }) {
         title={`${pageTitle} | Axon`}
         description="Access your Axon student productivity dashboard, timetable, assignments, exams, and AI study helper."
       />
-      <main className="h-screen overflow-y-auto bg-[radial-gradient(circle_at_top,#E0E7FF,#EEF4FB_55%)] text-slate-900 dark:bg-[radial-gradient(circle_at_top,#1E1040,#0F172A_55%)] dark:text-white px-4 py-10 scrollbar-hide transition-colors duration-300">
+      <main className="h-screen h-[100dvh] overflow-y-auto bg-[radial-gradient(circle_at_top,#E0E7FF,#EEF4FB_55%)] text-slate-900 dark:bg-[radial-gradient(circle_at_top,#1E1040,#0F172A_55%)] dark:text-white px-4 py-10 scrollbar-hide transition-colors duration-300">
         <section className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-md items-center">
           <div className="glass w-full rounded-2xl p-6 shadow-2xl">
             <div className="mb-6 text-center">

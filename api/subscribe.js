@@ -9,7 +9,7 @@ import {
 const supabase = getServiceSupabase()
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
+  if (req.method !== 'POST' && req.method !== 'DELETE') {
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
@@ -19,6 +19,61 @@ export default async function handler(req, res) {
   }
 
   const userId = auth.user.id
+
+  if (req.method === 'DELETE') {
+    const allowed = await checkPersistentRateLimit(supabase, `unsubscribe:${userId}`, 20, 60 * 10)
+    if (!allowed) {
+      return res.status(429).json({ error: 'Too many requests. Please wait a few minutes.' })
+    }
+
+    const { endpoint, deviceId, all } = req.body || {}
+    try {
+      if (all === true) {
+        const { error } = await supabase
+          .from('push_subscriptions')
+          .delete()
+          .eq('user_id', userId)
+        if (error) return res.status(500).json({ error: error.message })
+        return res.status(200).json({ success: true })
+      }
+
+      if (!endpoint && !deviceId) {
+        return res.status(400).json({ error: 'Missing endpoint or deviceId' })
+      }
+
+      const deletes = []
+      if (typeof endpoint === 'string' && endpoint.length > 0) {
+        deletes.push(
+          supabase
+            .from('push_subscriptions')
+            .delete()
+            .eq('user_id', userId)
+            .eq('endpoint', endpoint)
+        )
+      }
+      if (typeof deviceId === 'string' && deviceId.length > 0) {
+        deletes.push(
+          supabase
+            .from('push_subscriptions')
+            .delete()
+            .eq('user_id', userId)
+            .eq('subscription->>deviceId', deviceId)
+        )
+      }
+
+      const results = await Promise.all(deletes)
+      const deleteErr = results.map(r => r.error).find(Boolean)
+      if (deleteErr) {
+        console.error('Supabase error deleting push subscription:', deleteErr)
+        return res.status(500).json({ error: deleteErr.message })
+      }
+      return res.status(200).json({ success: true })
+    } catch (error) {
+      console.error('Error deleting subscription:', error)
+      return res.status(500).json({ error: 'Internal server error' })
+    }
+  }
+
   const allowed = await checkPersistentRateLimit(supabase, `subscribe:${userId}`, 20, 60 * 10)
   if (!allowed) {
     return res.status(429).json({ error: 'Too many subscription updates. Please wait a few minutes.' })

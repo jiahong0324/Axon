@@ -12,6 +12,18 @@ window.addEventListener('vite:preloadError', event => {
   }
 })
 
+// Capture Android/Chromium PWA install prompt early so routes never miss it
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault()
+  window.__axonDeferredInstallPrompt = event
+  window.dispatchEvent(new CustomEvent('axon-install-prompt-ready'))
+})
+
+window.addEventListener('appinstalled', () => {
+  window.__axonDeferredInstallPrompt = null
+  window.dispatchEvent(new CustomEvent('axon-app-installed'))
+})
+
 initDatadogDeferred()
 
 if ('serviceWorker' in navigator) {

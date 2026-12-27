@@ -12,6 +12,7 @@ describe('api/_security Web Push endpoint allowlist', () => {
     expect(isValidPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/xyz')).toBe(true)
     expect(isValidPushEndpoint('https://web.push.apple.com/QABCD1234')).toBe(true)
     expect(isValidPushEndpoint('https://wns2-sg2p.notify.windows.com/w/?token=123')).toBe(true)
+    expect(isValidPushEndpoint('https://ap1.push.samsungosp.com/v1/send/abc')).toBe(true)
   })
 
   it('rejects arbitrary external hosts, IPv6/IPv4 loopback, metadata IPs, non-HTTPS, credentials, and non-443 ports', () => {

@@ -1,5 +1,6 @@
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { WifiOff } from 'lucide-react'
 import { ThemeProvider } from './components/ThemeProvider'
 import { ToastProvider } from './components/Toast'
 import AuthEmailHandler from './components/AuthEmailHandler'
@@ -68,6 +69,97 @@ function TelemetryWatcher() {
   return null
 }
 
+function isTextInputElement(el) {
+  if (!el || el.nodeType !== 1) return false
+  if (el.isContentEditable) return true
+  const tag = el.tagName
+  if (tag === 'TEXTAREA') return true
+  if (tag === 'INPUT') {
+    const type = (el.getAttribute('type') || 'text').toLowerCase()
+    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'hidden', 'image'].includes(type)
+  }
+  return false
+}
+
+function MobilePwaEnhancer() {
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  )
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false)
+    const handleOffline = () => setIsOffline(true)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
+
+  useEffect(() => {
+    let blurTimer = null
+
+    const updateKeyboardState = () => {
+      if (window.innerWidth >= 768) {
+        document.body.classList.remove('keyboard-open')
+        return
+      }
+      const activeIsInput = isTextInputElement(document.activeElement)
+      const vv = window.visualViewport
+      const viewportShrunk = Boolean(vv && window.innerHeight - vv.height > 150)
+      if (activeIsInput || viewportShrunk) {
+        document.body.classList.add('keyboard-open')
+      } else {
+        document.body.classList.remove('keyboard-open')
+      }
+    }
+
+    const handleFocusIn = event => {
+      if (blurTimer) {
+        clearTimeout(blurTimer)
+        blurTimer = null
+      }
+      if (window.innerWidth < 768 && isTextInputElement(event.target)) {
+        document.body.classList.add('keyboard-open')
+      }
+    }
+
+    const handleFocusOut = () => {
+      if (blurTimer) clearTimeout(blurTimer)
+      blurTimer = setTimeout(() => {
+        blurTimer = null
+        updateKeyboardState()
+      }, 180)
+    }
+
+    window.addEventListener('focusin', handleFocusIn)
+    window.addEventListener('focusout', handleFocusOut)
+    window.visualViewport?.addEventListener('resize', updateKeyboardState)
+
+    return () => {
+      if (blurTimer) clearTimeout(blurTimer)
+      window.removeEventListener('focusin', handleFocusIn)
+      window.removeEventListener('focusout', handleFocusOut)
+      window.visualViewport?.removeEventListener('resize', updateKeyboardState)
+      document.body.classList.remove('keyboard-open')
+    }
+  }, [])
+
+  if (!isOffline) return null
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-500/40 bg-slate-950/95 px-4 py-2 text-xs font-semibold text-amber-300 shadow-xl backdrop-blur-md"
+    >
+      <WifiOff className="h-3.5 w-3.5 shrink-0" />
+      <span>Offline mode — showing cached data</span>
+    </div>
+  )
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -77,6 +169,7 @@ export default function App() {
             <BrowserRouter>
               <SplashController />
               <TelemetryWatcher />
+              <MobilePwaEnhancer />
               <AuthEmailHandler />
               <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><LoadingSpinner size="lg" /></div>}>
                 <Routes>

@@ -3,6 +3,32 @@ import { supabase } from '../lib/supabase'
 import { registerPushSubscription } from '../lib/pushNotifications'
 import { getCurrentUser } from '../lib/authSession'
 
+async function showLocalNotification(title, options) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return
+  const normalizedOptions = {
+    icon: '/icons/logo-colored.png',
+    badge: '/icons/badge.png',
+    ...options
+  }
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.ready
+      if (reg?.showNotification) {
+        await reg.showNotification(title, normalizedOptions)
+        return
+      }
+    } catch (err) {
+      console.warn('ServiceWorker showNotification failed, falling back:', err)
+    }
+  }
+  try {
+    // Fallback for desktop browsers without an active SW (Android Chrome throws Illegal constructor)
+    new Notification(title, normalizedOptions)
+  } catch (err) {
+    console.warn('Local Notification constructor unsupported on this device:', err)
+  }
+}
+
 export default function NotificationManager() {
   useEffect(() => {
     // Clean up historical notification tracking keys to prevent key bloat
@@ -67,8 +93,15 @@ export default function NotificationManager() {
       }, 250)
     }
 
+    function handleSwMessage(event) {
+      if (event.data?.type === 'PUSH_SUBSCRIPTION_CHANGED') {
+        syncPushRegistration()
+      }
+    }
+
     window.addEventListener('focus', handleAppResume)
     document.addEventListener('visibilitychange', handleAppResume)
+    navigator.serviceWorker?.addEventListener('message', handleSwMessage)
 
     syncPushRegistration().finally(() => {
       interval = checkNotifications()
@@ -79,6 +112,7 @@ export default function NotificationManager() {
       if (resumeTimeout) clearTimeout(resumeTimeout)
       window.removeEventListener('focus', handleAppResume)
       document.removeEventListener('visibilitychange', handleAppResume)
+      navigator.serviceWorker?.removeEventListener('message', handleSwMessage)
     }
   }, [])
 
@@ -128,11 +162,10 @@ export default function NotificationManager() {
 
         const key = `notified_reminder_${r.id}_${todayDate}_${currentTime}`
         if (localStorage.getItem(key)) return
-        new Notification('📚 Axon Reminder', {
+        await showLocalNotification('📚 Axon Reminder', {
           body: r.title,
-          icon: '/icons/logo.png',
-          badge: '/icons/logo.png',
           vibrate: [200, 100, 200],
+          data: { url: '/reminders' },
           tag: `reminder_${r.id}_${todayDate}_${Date.now()}`,
           renotify: true
         })
@@ -174,11 +207,10 @@ export default function NotificationManager() {
         upcomingClasses?.forEach(cls => {
           const key = `notified_class_${cls.id}_${todayDate}_${targetTimeStr}`
           if (localStorage.getItem(key)) return
-          new Notification(`Class starting in ${notifyMinutes} min!`, {
+          showLocalNotification(`Class starting in ${notifyMinutes} min!`, {
             body: `${cls.subject} [${cls.class_type}] at ${cls.classroom || 'TBA'}`,
-            icon: '/icons/logo.png',
-            badge: '/icons/logo.png',
             vibrate: [200, 100, 200],
+            data: { url: '/timetable' },
             tag: `class_${cls.id}_${todayDate}_${Date.now()}`,
             renotify: true
           })
@@ -202,11 +234,10 @@ export default function NotificationManager() {
         endingClasses?.forEach(cls => {
           const key = `notified_attendance_${cls.id}_${todayDate}_${targetEndTimeStr}`
           if (localStorage.getItem(key)) return
-          new Notification(`Attendance Reminder!`, {
+          showLocalNotification(`Attendance Reminder!`, {
             body: `${cls.subject} is ending in ${attendanceMinutes} min. Don't forget to take the attendance code!`,
-            icon: '/icons/logo.png',
-            badge: '/icons/logo.png',
             vibrate: [200, 100, 200],
+            data: { url: '/timetable' },
             tag: `attendance_${cls.id}_${todayDate}_${Date.now()}`,
             renotify: true
           })
@@ -233,11 +264,10 @@ export default function NotificationManager() {
           if (isFallbackMatch || isStandardMatch) {
             const key = `notified_exam_${exam.id}_${todayDate}_${currentTime}`
             if (localStorage.getItem(key)) return
-            new Notification(exam.start_time ? `Exam starting in ${notifyMinutes} min!` : `Exam Today!`, {
+            showLocalNotification(exam.start_time ? `Exam starting in ${notifyMinutes} min!` : `Exam Today!`, {
               body: `${exam.subject} ${exam.exam_type} at ${exam.venue || 'TBA'}`,
-              icon: '/icons/logo.png',
-              badge: '/icons/logo.png',
               vibrate: [300, 100, 300, 100, 300],
+              data: { url: '/exams' },
               tag: `exam_${exam.id}_${todayDate}_${Date.now()}`,
               renotify: true
             })
@@ -269,11 +299,10 @@ export default function NotificationManager() {
           assignments?.forEach(a => {
             const key = `notified_assignment_due_${a.id}_${todayDate}`
             if (localStorage.getItem(key)) return
-            new Notification(`Assignment due in ${leadDays} ${leadDays === 1 ? 'day' : 'days'}!`, {
+            showLocalNotification(`Assignment due in ${leadDays} ${leadDays === 1 ? 'day' : 'days'}!`, {
               body: `${a.title} (${a.subject})`,
-              icon: '/icons/logo.png',
-              badge: '/icons/logo.png',
               vibrate: [200, 100, 200],
+              data: { url: '/assignments' },
               tag: `assignment_due_${a.id}_${todayDate}_${Date.now()}`,
               renotify: true
             })
@@ -291,11 +320,10 @@ export default function NotificationManager() {
           exams?.forEach(e => {
             const key = `notified_exam_countdown_${e.id}_${todayDate}`
             if (localStorage.getItem(key)) return
-            new Notification(`Exam in ${leadDays} ${leadDays === 1 ? 'day' : 'days'}!`, {
+            showLocalNotification(`Exam in ${leadDays} ${leadDays === 1 ? 'day' : 'days'}!`, {
               body: `${e.subject} ${e.exam_type} is coming up.`,
-              icon: '/icons/logo.png',
-              badge: '/icons/logo.png',
               vibrate: [300, 100, 300, 100, 300],
+              data: { url: '/exams' },
               tag: `exam_countdown_${e.id}_${todayDate}_${Date.now()}`,
               renotify: true
             })

@@ -12,7 +12,8 @@ const ALLOWED_PUSH_EXACT_HOSTS = new Set([
 const ALLOWED_PUSH_HOST_SUFFIXES = [
   '.push.apple.com',
   '.notify.windows.com',
-  '.push.services.mozilla.com'
+  '.push.services.mozilla.com',
+  '.push.samsungosp.com'
 ]
 
 export const PUSH_REQUEST_TIMEOUT_MS = 5000

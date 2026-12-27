@@ -4,6 +4,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { initials } from '../lib/utils'
 import { markExplicitLogout } from '../lib/authEvents'
+import { unregisterPushSubscription } from '../lib/pushNotifications'
 import { prefetchRoute } from '../lib/routePrefetch'
 
 const navItems = [
@@ -28,6 +29,7 @@ export default function ManagerSidebar({ user, profile }) {
   const moreItems = navItems.filter(item => ['Monitoring', 'Reports', 'Activity', 'Feedback', 'Blog Posts', 'AI Chats', 'Settings'].includes(item.label))
 
   async function logout() {
+    await unregisterPushSubscription()
     markExplicitLogout()
     await supabase.auth.signOut()
     navigate('/login')
