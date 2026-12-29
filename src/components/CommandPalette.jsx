@@ -408,15 +408,15 @@ export default function CommandPalette({ user, role = 'student' }) {
           className="pointer-events-none fixed inset-0 z-[75] flex items-start justify-center"
         >
           <div
-            className="absolute inset-0 bg-slate-950/35 dark:bg-slate-950/50 transition-opacity duration-75"
+            className="absolute inset-0 bg-slate-900/15 dark:bg-slate-950/30 transition-opacity duration-75"
             style={{
               opacity: Math.min(1, pullState.progress * 0.85),
-              backdropFilter: `blur(${(pullState.progress * 10).toFixed(1)}px)`,
-              WebkitBackdropFilter: `blur(${(pullState.progress * 10).toFixed(1)}px)`
+              backdropFilter: `blur(${(pullState.progress * 8).toFixed(1)}px)`,
+              WebkitBackdropFilter: `blur(${(pullState.progress * 8).toFixed(1)}px)`
             }}
           />
           <div
-            className="relative mt-[max(env(safe-area-inset-top,0px),14px)] flex items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/85 px-4 py-2.5 text-slate-900 shadow-[0_14px_38px_-10px_rgba(15,23,42,0.35)] backdrop-blur-2xl dark:border-white/15 dark:bg-slate-900/80 dark:text-white"
+            className="relative mt-[max(env(safe-area-inset-top,0px),14px)] flex items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/85 px-4 py-2.5 text-slate-900 shadow-[0_14px_38px_-10px_rgba(15,23,42,0.3)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/20 dark:bg-slate-800/80 dark:text-white dark:shadow-[0_16px_40px_-10px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.14)]"
             style={{
               transform: `translate3d(0, ${(-22 + pullState.progress * 38).toFixed(1)}px, 0) scale(${(0.92 + pullState.progress * 0.08).toFixed(3)})`,
               opacity: Math.min(1, 0.25 + pullState.progress * 0.95)
@@ -464,7 +464,7 @@ export default function CommandPalette({ user, role = 'student' }) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="fixed inset-0 z-[80] flex items-start justify-center bg-slate-900/35 px-4 pt-[max(11vh,4.5rem)] backdrop-blur-md dark:bg-black/65"
+            className="fixed inset-0 z-[80] flex items-start justify-center bg-slate-900/20 px-4 pt-[max(11vh,4.5rem)] backdrop-blur-md dark:bg-slate-950/35"
             onClick={e => { if (e.target === e.currentTarget) closeSpotlight() }}
           >
             <motion.div
@@ -473,10 +473,10 @@ export default function CommandPalette({ user, role = 'student' }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -16, scale: 0.97 }}
               transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.78 }}
-              className="w-full max-w-xl overflow-hidden rounded-3xl border border-slate-200/80 bg-white/88 shadow-[0_24px_70px_-15px_rgba(15,23,42,0.35)] backdrop-blur-2xl dark:border-white/15 dark:bg-[#0F172A]/82 dark:shadow-[0_28px_80px_-15px_rgba(0,0,0,0.75)]"
+              className="w-full max-w-xl overflow-hidden rounded-3xl border border-slate-200/80 bg-white/90 shadow-[0_24px_70px_-15px_rgba(15,23,42,0.3)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/20 dark:bg-slate-800/80 dark:shadow-[0_24px_70px_-15px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.14)]"
             >
-              <div className="flex items-center gap-3 border-b border-slate-200/70 px-4 py-3.5 dark:border-white/10">
-                <Search className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-400" />
+              <div className="flex items-center gap-3 border-b border-slate-200/70 bg-white/30 px-4 py-3.5 dark:border-white/15 dark:bg-white/[0.04]">
+                <Search className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-300" />
                 <input
                   ref={inputRef}
                   type="text"
@@ -485,13 +485,13 @@ export default function CommandPalette({ user, role = 'student' }) {
                   onKeyDown={handleInputKeyDown}
                   placeholder="Jump to page or search courses, assignments & exams..."
                   aria-label="Search commands and workspace items"
-                  className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none dark:text-white dark:placeholder-slate-400"
+                  className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none dark:text-white dark:placeholder-slate-300/80"
                 />
                 <button
                   type="button"
                   onClick={closeSpotlight}
                   aria-label="Close Spotlight search"
-                  className="!min-h-0 !min-w-0 rounded-full p-1.5 text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+                  className="!min-h-0 !min-w-0 rounded-full p-1.5 text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-300 dark:hover:bg-white/15 dark:hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -499,7 +499,7 @@ export default function CommandPalette({ user, role = 'student' }) {
 
               <div className="max-h-[55vh] overflow-y-auto p-2 scrollbar-hide">
                 {filtered.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">No matching pages or records.</p>
+                  <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-300">No matching pages or records.</p>
                 ) : (
                   filtered.map((item, idx) => {
                     const Icon = item.icon
@@ -512,25 +512,25 @@ export default function CommandPalette({ user, role = 'student' }) {
                         onClick={() => runItem(item)}
                         className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors ${
                           active
-                            ? 'bg-theme-500/15 text-slate-950 dark:bg-theme-500/20 dark:text-white'
-                            : 'text-slate-700 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/5'
+                            ? 'bg-theme-500/15 text-slate-950 ring-1 ring-inset ring-theme-500/20 dark:bg-theme-500/25 dark:text-white dark:ring-theme-400/30'
+                            : 'text-slate-700 hover:bg-slate-900/5 dark:text-slate-100 dark:hover:bg-white/[0.08]'
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
                             active
-                              ? 'bg-theme-500 text-white shadow-sm shadow-theme-500/30'
-                              : 'bg-slate-900/5 text-theme-600 dark:bg-white/5 dark:text-theme-300'
+                              ? 'bg-theme-500 text-white shadow-sm shadow-theme-500/35'
+                              : 'bg-slate-900/5 text-theme-600 dark:bg-white/10 dark:text-theme-300'
                           }`}>
                             <Icon className="h-4 w-4" />
                           </div>
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold">{item.title}</p>
-                            <p className="truncate text-xs text-slate-500 dark:text-slate-400">{item.subtitle}</p>
+                            <p className="truncate text-xs text-slate-500 dark:text-slate-300">{item.subtitle}</p>
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <span className="rounded-lg bg-slate-900/5 px-2 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-white/5 dark:text-slate-400">{item.group}</span>
+                          <span className="rounded-lg bg-slate-900/5 px-2 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-white/10 dark:text-slate-200">{item.group}</span>
                           {active && <CornerDownLeft className="h-3.5 w-3.5 text-theme-600 dark:text-theme-300" />}
                         </div>
                       </button>
@@ -539,9 +539,9 @@ export default function CommandPalette({ user, role = 'student' }) {
                 )}
               </div>
 
-              <div className="flex items-center justify-between border-t border-slate-200/70 px-4 py-2 text-[11px] text-slate-500 dark:border-white/10 dark:text-slate-400">
+              <div className="flex items-center justify-between border-t border-slate-200/70 bg-white/25 px-4 py-2 text-[11px] text-slate-500 dark:border-white/15 dark:bg-white/[0.04] dark:text-slate-300">
                 <span>↑↓ Navigate · Enter Select · Esc Close</span>
-                <span className="font-mono text-slate-400 dark:text-slate-500">Ctrl/⌘ K</span>
+                <span className="font-mono text-slate-400 dark:text-slate-300/80">Ctrl/⌘ K</span>
               </div>
             </motion.div>
           </motion.div>
