@@ -13,7 +13,7 @@ import {
   Users,
   X
 } from 'lucide-react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -76,6 +76,8 @@ export default function CommandPalette({ user, role = 'student' }) {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [pullState, setPullState] = useState({ progress: 0, mode: 'wheel' })
   const inputRef = useRef(null)
+  const itemRefs = useRef([])
+  const ignoreMouseSelectRef = useRef(false)
   const openRef = useRef(false)
   const wheelStateRef = useRef(createWheelOverscrollState())
   const resetTimerRef = useRef(null)
@@ -382,10 +384,20 @@ export default function CommandPalette({ user, role = 'student' }) {
   function handleInputKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setSelectedIndex(prev => (filtered.length ? (prev + 1) % filtered.length : 0))
+      ignoreMouseSelectRef.current = true
+      setSelectedIndex(prev => {
+        const next = filtered.length ? (prev + 1) % filtered.length : 0
+        itemRefs.current[next]?.scrollIntoView({ block: 'nearest' })
+        return next
+      })
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setSelectedIndex(prev => (filtered.length ? (prev - 1 + filtered.length) % filtered.length : 0))
+      ignoreMouseSelectRef.current = true
+      setSelectedIndex(prev => {
+        const next = filtered.length ? (prev - 1 + filtered.length) % filtered.length : 0
+        itemRefs.current[next]?.scrollIntoView({ block: 'nearest' })
+        return next
+      })
     } else if (e.key === 'Enter' && filtered[selectedIndex]) {
       e.preventDefault()
       runItem(filtered[selectedIndex])
@@ -497,45 +509,60 @@ export default function CommandPalette({ user, role = 'student' }) {
                 </button>
               </div>
 
-              <div className="max-h-[55vh] overflow-y-auto p-2 scrollbar-hide">
+              <div
+                className="max-h-[55vh] overflow-y-auto p-2 scrollbar-hide"
+                onMouseMove={() => { ignoreMouseSelectRef.current = false }}
+              >
                 {filtered.length === 0 ? (
                   <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-300">No matching pages or records.</p>
                 ) : (
-                  filtered.map((item, idx) => {
-                    const Icon = item.icon
-                    const active = idx === selectedIndex
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onMouseEnter={() => setSelectedIndex(idx)}
-                        onClick={() => runItem(item)}
-                        className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors ${
-                          active
-                            ? 'bg-theme-500/15 text-slate-950 ring-1 ring-inset ring-theme-500/20 dark:bg-theme-500/25 dark:text-white dark:ring-theme-400/30'
-                            : 'text-slate-700 hover:bg-slate-900/5 dark:text-slate-100 dark:hover:bg-white/[0.08]'
-                        }`}
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
-                            active
-                              ? 'bg-theme-500 text-white shadow-sm shadow-theme-500/35'
-                              : 'bg-slate-900/5 text-theme-600 dark:bg-white/10 dark:text-theme-300'
-                          }`}>
-                            <Icon className="h-4 w-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold">{item.title}</p>
-                            <p className="truncate text-xs text-slate-500 dark:text-slate-300">{item.subtitle}</p>
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="rounded-lg bg-slate-900/5 px-2 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-white/10 dark:text-slate-200">{item.group}</span>
-                          {active && <CornerDownLeft className="h-3.5 w-3.5 text-theme-600 dark:text-theme-300" />}
-                        </div>
-                      </button>
-                    )
-                  })
+                  <LayoutGroup id="spotlight-list">
+                    <div className="relative flex flex-col gap-0.5">
+                      {filtered.map((item, idx) => {
+                        const Icon = item.icon
+                        const active = idx === selectedIndex
+                        return (
+                          <button
+                            key={item.id}
+                            ref={el => { itemRefs.current[idx] = el }}
+                            type="button"
+                            onMouseEnter={() => {
+                              if (!ignoreMouseSelectRef.current) setSelectedIndex(idx)
+                            }}
+                            onClick={() => runItem(item)}
+                            className={`relative flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left outline-none ${
+                              active ? 'text-white' : 'text-slate-700 dark:text-slate-100'
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="spotlight-active-pill"
+                                transition={{ type: 'spring', stiffness: 650, damping: 44, mass: 0.7 }}
+                                className="pointer-events-none absolute inset-0 rounded-2xl bg-theme-500 shadow-md shadow-theme-500/30"
+                              />
+                            )}
+                            <div className="relative z-10 flex min-w-0 items-center gap-3">
+                              <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-colors duration-100 ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-slate-900/5 text-theme-600 dark:bg-white/10 dark:text-theme-300'
+                              }`}>
+                                <Icon className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold">{item.title}</p>
+                                <p className={`truncate text-xs transition-colors duration-100 ${active ? 'text-white/85' : 'text-slate-500 dark:text-slate-300'}`}>{item.subtitle}</p>
+                              </div>
+                            </div>
+                            <div className="relative z-10 flex shrink-0 items-center gap-2">
+                              <span className={`rounded-lg px-2 py-0.5 text-[10px] font-medium transition-colors duration-100 ${active ? 'bg-white/20 text-white' : 'bg-slate-900/5 text-slate-500 dark:bg-white/10 dark:text-slate-200'}`}>{item.group}</span>
+                              {active && <CornerDownLeft className="h-3.5 w-3.5 text-white" />}
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </LayoutGroup>
                 )}
               </div>
 
