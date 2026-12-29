@@ -131,18 +131,19 @@ export default function GradingScaleModal({ isOpen, onClose, user = null, onSave
       isOpen={isOpen}
       onClose={onClose}
       title="Grading Scale"
-      maxWidth="max-w-lg"
+      maxWidth="max-w-2xl"
+      panelClassName="sm:max-h-[90vh]"
       bodyClassName="!overflow-hidden"
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {validationError && (
-          <div className="mb-3 shrink-0 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300">
+          <div className="mb-3 shrink-0 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs sm:text-sm font-medium text-red-300">
             {validationError}
           </div>
         )}
 
         {/* Column Headers */}
-        <div className="mb-2 grid shrink-0 grid-cols-[68px_1fr_1fr_32px] items-center gap-2 px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="mb-2.5 grid shrink-0 grid-cols-[84px_1fr_1fr_40px] sm:grid-cols-[104px_1fr_1fr_44px] items-center gap-2.5 sm:gap-3 px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
           <span>Grade</span>
           <span>Min %</span>
           <span>Point</span>
@@ -150,12 +151,12 @@ export default function GradingScaleModal({ isOpen, onClose, user = null, onSave
         </div>
 
         {/* Scrollable Editable Rows + Add Button */}
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 pb-2 scrollbar-hide">
-          <div className="space-y-1.5">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 pb-2 scrollbar-hide">
+          <div className="space-y-2.5">
             {draftRows.map(row => (
               <div
                 key={row.rowId}
-                className="grid grid-cols-[68px_1fr_1fr_32px] items-center gap-2 rounded-xl bg-[#0e1626] p-2 border border-white/[0.05]"
+                className="grid grid-cols-[84px_1fr_1fr_40px] sm:grid-cols-[104px_1fr_1fr_44px] items-center gap-2.5 sm:gap-3 rounded-2xl bg-[#0e1626] p-2.5 sm:p-3 border border-white/[0.06]"
               >
                 <input
                   type="text"
@@ -164,7 +165,7 @@ export default function GradingScaleModal({ isOpen, onClose, user = null, onSave
                   onChange={e => handleUpdateRow(row.rowId, 'grade', e.target.value.toUpperCase())}
                   placeholder="A+"
                   aria-label="Grade label"
-                  className="w-full rounded-lg bg-[#1a2236] px-2.5 py-1.5 text-center font-mono text-xs font-bold text-white placeholder:text-slate-500 border border-transparent focus:border-blue-500/50 focus:outline-none"
+                  className="w-full rounded-xl bg-[#1a2236] px-3 py-2.5 text-center font-mono text-sm sm:text-base font-bold text-white placeholder:text-slate-500 border border-transparent focus:border-blue-500/50 focus:outline-none"
                 />
                 <div className="relative">
                   <input
@@ -177,9 +178,9 @@ export default function GradingScaleModal({ isOpen, onClose, user = null, onSave
                     onChange={e => handleUpdateRow(row.rowId, 'minMark', e.target.value)}
                     placeholder="80"
                     aria-label="Minimum percentage"
-                    className="w-full rounded-lg bg-[#1a2236] px-2.5 py-1.5 pr-6 font-mono text-xs font-semibold text-white placeholder:text-slate-500 border border-transparent focus:border-blue-500/50 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className="w-full rounded-xl bg-[#1a2236] px-3.5 py-2.5 pr-8 font-mono text-sm sm:text-base font-semibold text-white placeholder:text-slate-500 border border-transparent focus:border-blue-500/50 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   />
-                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">%</span>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-bold text-slate-400">%</span>
                 </div>
                 <input
                   type="number"
@@ -191,16 +192,16 @@ export default function GradingScaleModal({ isOpen, onClose, user = null, onSave
                   onChange={e => handleUpdateRow(row.rowId, 'point', e.target.value)}
                   placeholder="4.00"
                   aria-label="Grade point"
-                  className="w-full rounded-lg bg-[#1a2236] px-2.5 py-1.5 font-mono text-xs font-semibold text-white placeholder:text-slate-500 border border-transparent focus:border-blue-500/50 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-full rounded-xl bg-[#1a2236] px-3.5 py-2.5 font-mono text-sm sm:text-base font-semibold text-white placeholder:text-slate-500 border border-transparent focus:border-blue-500/50 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
                 <button
                   type="button"
                   onClick={() => handleRemoveRow(row.rowId)}
                   disabled={draftRows.length <= 1}
                   aria-label={`Delete grade ${row.grade || 'row'}`}
-                  className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-red-500/10 hover:text-red-400 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                  className="grid h-10 w-10 place-items-center rounded-xl text-slate-500 hover:bg-red-500/10 hover:text-red-400 disabled:opacity-30 disabled:pointer-events-none transition-colors"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}
@@ -209,34 +210,34 @@ export default function GradingScaleModal({ isOpen, onClose, user = null, onSave
           <button
             type="button"
             onClick={handleAddRow}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/15 py-2.5 text-xs font-semibold text-blue-400 hover:border-blue-500/40 hover:bg-blue-500/5 transition-colors"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-white/15 py-3 text-sm font-semibold text-blue-400 hover:border-blue-500/40 hover:bg-blue-500/5 transition-colors"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
             <span>Add Grade</span>
           </button>
 
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Rows auto-sort by Min % and compute mark ranges when saved.
           </p>
         </div>
 
         {/* Pinned Footer */}
-        <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+        <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-white/10 pt-4">
           <button
             type="button"
             onClick={handleResetToDefault}
             disabled={isCleanDefault}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-400 hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:pointer-events-none transition-colors"
+            className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-400 hover:bg-white/5 hover:text-white disabled:opacity-35 disabled:pointer-events-none transition-colors"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-4 w-4" />
             <span>Reset to Default</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl bg-white/[0.05] px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 transition-colors"
+              className="rounded-xl bg-white/[0.05] px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-300 hover:bg-white/10 transition-colors"
             >
               Cancel
             </button>
@@ -244,7 +245,7 @@ export default function GradingScaleModal({ isOpen, onClose, user = null, onSave
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="rounded-xl bg-blue-500 px-5 py-2 text-xs font-bold text-white hover:bg-blue-600 disabled:opacity-50 transition-colors shadow-md"
+              className="rounded-xl bg-blue-500 px-6 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-blue-600 disabled:opacity-50 transition-colors shadow-md"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>
