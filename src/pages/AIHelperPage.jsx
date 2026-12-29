@@ -661,13 +661,16 @@ export default function AIHelperPage({ role = 'student' }) {
     }
     const rect = triggerEl?.getBoundingClientRect?.()
     if (!rect) return
-    const menuWidth = 176
-    const menuHeight = sessions.length > 1 ? 136 : 96
+    const isMobileViewport = window.innerWidth < 1024
+    const menuWidth = isMobileViewport ? 216 : 176
+    const menuHeight = isMobileViewport
+      ? (sessions.length > 1 ? 172 : 118)
+      : (sessions.length > 1 ? 136 : 96)
     const vw = window.innerWidth
     const vh = window.innerHeight
     const left = Math.max(12, Math.min(rect.right - menuWidth, vw - menuWidth - 12))
-    const openAbove = rect.bottom + menuHeight + 12 > vh && rect.top - menuHeight - 8 > 12
-    const top = openAbove ? Math.max(12, rect.top - menuHeight - 6) : Math.min(vh - menuHeight - 12, rect.bottom + 6)
+    const openAbove = rect.bottom + menuHeight + 16 > vh && rect.top - menuHeight - 8 > 12
+    const top = openAbove ? Math.max(12, rect.top - menuHeight - 6) : Math.min(vh - menuHeight - 16, rect.bottom + 6)
     setSessionMenu({ sessionId, top, left })
   }
 
@@ -1390,17 +1393,17 @@ export default function AIHelperPage({ role = 'student' }) {
         <div
           ref={sessionMenuRef}
           role="menu"
-          className="ai-session-menu fixed z-[70] w-44 rounded-xl border p-1.5 text-xs"
+          className="ai-session-menu fixed z-[70] w-52 rounded-2xl border p-1.5 text-sm lg:w-44 lg:rounded-xl lg:text-xs"
           style={{ top: `${sessionMenu.top}px`, left: `${sessionMenu.left}px` }}
         >
           <button
             type="button"
             role="menuitem"
             onClick={() => startRenamingSession(activeMenuSession)}
-            className="!min-h-0 !min-w-0 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium transition-colors hover:bg-white/10"
+            className="!min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-xl px-3 py-3 text-left font-medium transition-colors hover:bg-white/10 lg:gap-2 lg:rounded-lg lg:px-2.5 lg:py-2"
             style={{ color: 'var(--text-primary)' }}
           >
-            <Pencil className="h-3.5 w-3.5 shrink-0 opacity-75" />
+            <Pencil className="h-4 w-4 shrink-0 opacity-75 lg:h-3.5 lg:w-3.5" />
             <span className="truncate">{language === 'zh' ? '重命名' : 'Rename'}</span>
           </button>
           <button
@@ -1408,10 +1411,10 @@ export default function AIHelperPage({ role = 'student' }) {
             role="menuitem"
             disabled={!activeMenuHasUserMessages || titlingSessionIds.has(activeMenuSession.id)}
             onClick={() => regenerateSessionTitle(activeMenuSession)}
-            className="!min-h-0 !min-w-0 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+            className="!min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-xl px-3 py-3 text-left font-medium transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 lg:gap-2 lg:rounded-lg lg:px-2.5 lg:py-2"
             style={{ color: 'var(--text-primary)' }}
           >
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-theme-400" />
+            <Sparkles className="h-4 w-4 shrink-0 text-theme-400 lg:h-3.5 lg:w-3.5" />
             <span className="truncate">{language === 'zh' ? 'AI 重新生成标题' : 'Regenerate title'}</span>
           </button>
           {sessions.length > 1 && (
@@ -1421,9 +1424,9 @@ export default function AIHelperPage({ role = 'student' }) {
                 type="button"
                 role="menuitem"
                 onClick={e => deleteSession(activeMenuSession.id, e)}
-                className="!min-h-0 !min-w-0 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-rose-400 transition-colors hover:bg-rose-500/15"
+                className="!min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-xl px-3 py-3 text-left font-medium text-rose-400 transition-colors hover:bg-rose-500/15 lg:gap-2 lg:rounded-lg lg:px-2.5 lg:py-2"
               >
-                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <Trash2 className="h-4 w-4 shrink-0 lg:h-3.5 lg:w-3.5" />
                 <span className="truncate">{language === 'zh' ? '删除对话' : 'Delete'}</span>
               </button>
             </>
@@ -1564,71 +1567,75 @@ export default function AIHelperPage({ role = 'student' }) {
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                className="lg:hidden !min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10"
+                className="lg:hidden !min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10"
                 style={{ color: 'var(--text-muted)' }}
                 onClick={() => setSessionsDrawerOpen(true)}
                 aria-label="Open conversations"
                 title={language === 'zh' ? '对话列表' : 'Conversations'}
               >
-                <PanelLeftOpen className="h-4 w-4" />
+                <PanelLeftOpen className="h-[18px] w-[18px]" />
               </button>
               <button
                 type="button"
-                className="!min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm text-theme-400 transition-colors hover:bg-theme-500/15"
+                className="!min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm text-theme-400 transition-colors hover:bg-theme-500/15 lg:h-9 lg:w-9"
                 onClick={() => createNewSession()}
                 aria-label="New chat"
                 title={language === 'zh' ? '新建对话' : 'New chat'}
               >
-                <MessageSquarePlus className="h-4 w-4" />
+                <MessageSquarePlus className="h-[18px] w-[18px] lg:h-4 lg:w-4" />
               </button>
               <button
                 type="button"
-                className="ai-clear-button !min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10"
+                className="ai-clear-button !min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10 lg:h-9 lg:w-9"
                 style={{ color: 'var(--text-muted)' }}
                 onClick={clearChatHistory}
                 aria-label="Clear chat"
                 title={t('ai.clearChat') || 'Clear chat history'}
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-[18px] w-[18px] lg:h-4 lg:w-4" />
               </button>
             </div>
           </header>
 
           {sessionsDrawerOpen && (
             <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden" onClick={() => { setSessionsDrawerOpen(false); setSessionMenu(null) }}>
-              <div className="ai-session-drawer absolute inset-x-0 bottom-0 flex max-h-[72vh] flex-col rounded-t-2xl border-t p-4 pb-safe" onClick={e => e.stopPropagation()}>
-                <div className="mb-3 flex items-center justify-between">
-                  <h3 className="font-heading text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
+              <div
+                className="ai-session-drawer absolute inset-x-0 bottom-0 flex min-h-[58dvh] max-h-[84dvh] flex-col rounded-t-3xl border-t px-5 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-slate-500/40" />
+                <div className="mb-4 flex items-center justify-between">
+                  <h3 className="font-heading text-base font-bold" style={{ color: 'var(--text-primary)' }}>
                     {language === 'zh' ? '对话列表' : 'Conversations'} ({sessions.length})
                   </h3>
                   <button
                     type="button"
                     onClick={() => { setSessionsDrawerOpen(false); setSessionMenu(null) }}
                     aria-label="Close conversations"
-                    className="!min-h-0 !min-w-0 flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/10"
+                    className="!min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl hover:bg-white/10"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    <X className="h-4 w-4" />
+                    <X className="h-5 w-5" />
                   </button>
                 </div>
                 <button
                   type="button"
                   onClick={() => createNewSession()}
-                  className="btn-primary !min-h-0 mb-3 w-full shrink-0 justify-center py-2.5 text-xs"
+                  className="btn-primary !min-h-0 mb-4 w-full shrink-0 justify-center rounded-2xl py-3.5 text-sm font-semibold"
                 >
                   <MessageSquarePlus className="h-4 w-4" />
                   <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
                 </button>
                 <div
-                  className="flex-1 overflow-y-auto"
+                  className="flex-1 overflow-y-auto pb-2"
                   onScroll={() => sessionMenu && setSessionMenu(null)}
                 >
                   {groupedSessions.map((group, gIdx) => (
-                    <div key={group.key} className={gIdx > 0 ? 'mt-3' : ''}>
-                      <div className="ai-session-group-label px-2.5 pb-1 pt-0.5 text-[11px] font-medium tracking-wide">
+                    <div key={group.key} className={gIdx > 0 ? 'mt-4' : ''}>
+                      <div className="ai-session-group-label px-3 pb-1.5 pt-1 text-xs font-semibold tracking-wide">
                         {groupLabels[group.key]}
                       </div>
-                      <div className="space-y-0.5">
+                      <div className="space-y-1">
                         {group.sessions.map(sess => (
                           <SessionListItem
                             key={sess.id}
@@ -1642,6 +1649,7 @@ export default function AIHelperPage({ role = 'student' }) {
                             renameInputRef={renameInputRef}
                             language={language}
                             alwaysShowMenuTrigger
+                            mobileTouch
                             onSelect={() => { setActiveSessionId(sess.id); setSessionsDrawerOpen(false); setSessionMenu(null) }}
                             onOpenMenu={(el, e) => openSessionMenu(sess.id, el, e)}
                             onRenameChange={setRenameDraft}
@@ -2017,6 +2025,7 @@ function SessionListItem({
   renameInputRef,
   language,
   alwaysShowMenuTrigger = false,
+  mobileTouch = false,
   onSelect,
   onOpenMenu,
   onRenameChange,
@@ -2025,7 +2034,7 @@ function SessionListItem({
 }) {
   if (isRenaming) {
     return (
-      <div className={`ai-session-item is-active flex items-center gap-1 rounded-lg px-2 py-1.5`}>
+      <div className={`ai-session-item is-active flex items-center gap-1.5 ${mobileTouch ? 'rounded-xl px-2.5 py-2' : 'rounded-lg px-2 py-1.5'}`}>
         <input
           ref={renameInputRef}
           type="text"
@@ -2043,26 +2052,32 @@ function SessionListItem({
             }
           }}
           aria-label={language === 'zh' ? '重命名对话' : 'Rename conversation'}
-          className="min-w-0 flex-1 rounded-md border border-theme-400/60 bg-black/15 px-2 py-1 text-[13px] leading-snug outline-none focus:border-theme-400"
-          style={{ color: 'var(--text-primary)', fontSize: '13px' }}
+          className={`min-w-0 flex-1 border border-theme-400/60 bg-black/15 leading-snug outline-none focus:border-theme-400 ${
+            mobileTouch ? 'rounded-lg px-3 py-2 text-base' : 'rounded-md px-2 py-1 text-[13px]'
+          }`}
+          style={{ color: 'var(--text-primary)', fontSize: mobileTouch ? '16px' : '13px' }}
         />
         <button
           type="button"
           onMouseDown={e => e.preventDefault()}
           onClick={onRenameCommit}
           aria-label={language === 'zh' ? '保存标题' : 'Save title'}
-          className="!min-h-0 !min-w-0 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-emerald-400 transition-colors hover:bg-emerald-500/15"
+          className={`!min-h-0 !min-w-0 flex shrink-0 items-center justify-center rounded-lg text-emerald-400 transition-colors hover:bg-emerald-500/15 ${
+            mobileTouch ? 'h-9 w-9' : 'h-6 w-6 rounded-md'
+          }`}
         >
-          <Check className="h-3.5 w-3.5" />
+          <Check className={mobileTouch ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
         </button>
         <button
           type="button"
           onMouseDown={e => e.preventDefault()}
           onClick={onRenameCancel}
           aria-label={language === 'zh' ? '取消重命名' : 'Cancel rename'}
-          className="!min-h-0 !min-w-0 flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-70 transition-colors hover:bg-white/10 hover:opacity-100"
+          className={`!min-h-0 !min-w-0 flex shrink-0 items-center justify-center rounded-lg opacity-70 transition-colors hover:bg-white/10 hover:opacity-100 ${
+            mobileTouch ? 'h-9 w-9' : 'h-6 w-6 rounded-md'
+          }`}
         >
-          <X className="h-3.5 w-3.5" />
+          <X className={mobileTouch ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
         </button>
       </div>
     )
@@ -2070,28 +2085,34 @@ function SessionListItem({
 
   return (
     <div
-      className={`ai-session-item group relative flex items-center rounded-lg transition-colors ${
-        isActive ? 'is-active' : ''
-      } ${isMenuOpen ? 'is-menu-open' : ''}`}
+      className={`ai-session-item group relative flex items-center transition-colors ${
+        mobileTouch ? 'rounded-xl' : 'rounded-lg'
+      } ${isActive ? 'is-active' : ''} ${isMenuOpen ? 'is-menu-open' : ''}`}
     >
       <button
         type="button"
         onClick={onSelect}
         title={sess.title}
-        className={`!min-h-0 !min-w-0 flex min-w-0 flex-1 flex-col items-start rounded-lg px-2.5 py-2 text-left ${
-          alwaysShowMenuTrigger ? 'pr-9' : ''
+        className={`!min-h-0 !min-w-0 flex min-w-0 flex-1 flex-col items-start text-left ${
+          mobileTouch
+            ? 'rounded-xl px-3.5 py-3.5 pr-12'
+            : `rounded-lg px-2.5 py-2 ${alwaysShowMenuTrigger ? 'pr-9' : ''}`
         }`}
       >
-        <div className="flex w-full min-w-0 items-center gap-1.5">
-          <span className={`block min-w-0 flex-1 truncate text-[13px] leading-snug ${isActive ? 'font-medium' : 'font-normal'}`}>
+        <div className="flex w-full min-w-0 items-center gap-2">
+          <span
+            className={`block min-w-0 flex-1 truncate leading-snug ${
+              mobileTouch ? 'text-[15px]' : 'text-[13px]'
+            } ${isActive ? 'font-medium' : 'font-normal'}`}
+          >
             {sess.title}
           </span>
           {(isStreaming || isTitling) && (
-            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-theme-400" />
+            <Loader2 className={`shrink-0 animate-spin text-theme-400 ${mobileTouch ? 'h-4 w-4' : 'h-3 w-3'}`} />
           )}
         </div>
         {sess.subject && sess.subject !== sess.title && (
-          <span className="mt-0.5 block max-w-full truncate text-[10px] font-medium text-theme-400">
+          <span className={`mt-0.5 block max-w-full truncate font-medium text-theme-400 ${mobileTouch ? 'text-xs' : 'text-[10px]'}`}>
             {sess.subject}
           </span>
         )}
@@ -2100,7 +2121,7 @@ function SessionListItem({
       <div
         className={
           alwaysShowMenuTrigger
-            ? 'absolute inset-y-0 right-1 flex items-center'
+            ? `absolute inset-y-0 flex items-center ${mobileTouch ? 'right-1.5' : 'right-1'}`
             : `ai-session-action-veil absolute inset-y-0 right-0 flex items-center rounded-r-lg pl-5 pr-1 transition-opacity ${
                 isMenuOpen
                   ? 'pointer-events-auto opacity-100'
@@ -2114,11 +2135,13 @@ function SessionListItem({
           aria-label={language === 'zh' ? `更多操作：${sess.title}` : `More options for ${sess.title}`}
           aria-haspopup="menu"
           aria-expanded={isMenuOpen}
-          className={`!min-h-0 !min-w-0 flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-white/10 ${
-            alwaysShowMenuTrigger ? 'opacity-65 hover:opacity-100' : 'opacity-80 hover:opacity-100'
+          className={`!min-h-0 !min-w-0 flex items-center justify-center transition-colors hover:bg-white/10 ${
+            mobileTouch
+              ? 'h-10 w-10 rounded-xl opacity-75 hover:opacity-100'
+              : `h-7 w-7 rounded-md ${alwaysShowMenuTrigger ? 'opacity-65 hover:opacity-100' : 'opacity-80 hover:opacity-100'}`
           }`}
         >
-          <MoreHorizontal className="h-4 w-4" />
+          <MoreHorizontal className={mobileTouch ? 'h-5 w-5' : 'h-4 w-4'} />
         </button>
       </div>
     </div>
