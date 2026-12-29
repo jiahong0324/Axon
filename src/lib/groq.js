@@ -1,4 +1,5 @@
 import { ACTION_SCHEMA_PROMPT } from './actionSchemaPrompt'
+import { sanitizeGeneratedTitle } from './chatSessionTitle'
 import { supabase } from './supabase'
 
 async function getAuthHeaders() {
@@ -201,4 +202,25 @@ export async function transcribeAudioWithGroq(base64Audio, mimeType) {
   }
   const data = await response.json()
   return data.content || ''
+}
+
+export async function generateChatTitleWithGroq(userMessage, assistantReply = '') {
+  const prompt = String(userMessage || '').trim().slice(0, 400)
+  if (!prompt) return ''
+  try {
+    const response = await fetch('/api/groq', {
+      method: 'POST',
+      headers: await getAuthHeaders(),
+      body: JSON.stringify({
+        mode: 'title',
+        prompt,
+        assistantReply: String(assistantReply || '').trim().slice(0, 500)
+      })
+    })
+    if (!response.ok) return ''
+    const data = await response.json().catch(() => ({}))
+    return sanitizeGeneratedTitle(data.content || '')
+  } catch (_) {
+    return ''
+  }
 }

@@ -26,13 +26,25 @@ import {
   AlertTriangle,
   ArrowUpRight,
   MessageSquarePlus,
-  MessageSquare,
+  MoreHorizontal,
+  Pencil,
+  Check,
   PanelLeftOpen
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { buildUserContext } from '../lib/buildUserContext'
-import { askGroqStream, analyzeImageWithGroq, transcribeAudioWithGroq } from '../lib/groq'
+import {
+  askGroqStream,
+  analyzeImageWithGroq,
+  transcribeAudioWithGroq,
+  generateChatTitleWithGroq
+} from '../lib/groq'
+import {
+  deriveFallbackTitle,
+  groupSessionsByDate,
+  isGenericSessionTitle
+} from '../lib/chatSessionTitle'
 import {
   parseAndExecuteActions,
   executeAccountAction,
@@ -306,12 +318,6 @@ function safelyPersistSessions(sessionsKey, sessions) {
   }
 }
 
-function deriveSessionTitle(text = '', fallback = 'New Chat') {
-  const clean = String(text || '').replace(/\s+/g, ' ').trim()
-  if (!clean) return fallback
-  return clean.length > 34 ? `${clean.slice(0, 34)}…` : clean
-}
-
 function mergeCloudMessagesWithLocal(cloudFormatted, localMessages, welcomeMsg) {
   const localBySig = new Map()
   ;(localMessages || []).forEach(m => {
@@ -355,6 +361,10 @@ export default function AIHelperPage({ role = 'student' }) {
   const [sessionsDrawerOpen, setSessionsDrawerOpen] = useState(false)
   const [sidebarTab, setSidebarTab] = useState('chats')
   const [busyActionKeys, setBusyActionKeys] = useState(() => new Set())
+  const [titlingSessionIds, setTitlingSessionIds] = useState(() => new Set())
+  const [sessionMenu, setSessionMenu] = useState(null)
+  const [renamingSessionId, setRenamingSessionId] = useState(null)
+  const [renameDraft, setRenameDraft] = useState('')
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0]
   const resolvedActiveSessionId = activeSession?.id || 'default'
@@ -418,6 +428,9 @@ export default function AIHelperPage({ role = 'student' }) {
   const abortControllerRef = useRef(null)
   const lastCloudWriteRef = useRef(0)
   const messageListRef = useRef(null)
+  const sessionMenuRef = useRef(null)
+  const renameInputRef = useRef(null)
+  const isMountedRef = useRef(true)
 
   useEffect(() => {
     loadingRef.current = loading
@@ -433,7 +446,9 @@ export default function AIHelperPage({ role = 'student' }) {
 
   // Cleanup active streams, audio tracks, and timers on unmount
   useEffect(() => {
+    isMountedRef.current = true
     return () => {
+      isMountedRef.current = false
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
       abortControllerRef.current?.abort()
       try {
@@ -445,6 +460,39 @@ export default function AIHelperPage({ role = 'student' }) {
       mediaStreamRef.current?.getTracks().forEach(track => track.stop())
     }
   }, [])
+
+  // Close floating session menu on outside click, Escape, or viewport resize
+  useEffect(() => {
+    if (!sessionMenu) return
+    function handlePointerDown(e) {
+      if (sessionMenuRef.current && !sessionMenuRef.current.contains(e.target)) {
+        setSessionMenu(null)
+      }
+    }
+    function handleKey(e) {
+      if (e.key === 'Escape') setSessionMenu(null)
+    }
+    function handleResize() {
+      setSessionMenu(null)
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    window.addEventListener('keydown', handleKey)
+    window.addEventListener('resize', handleResize)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('keydown', handleKey)
+      window.removeEventListener('resize', handleResize)
+    }
+  }, [sessionMenu])
+
+  // Auto-focus and select inline rename input
+  useEffect(() => {
+    if (!renamingSessionId) return
+    requestAnimationFrame(() => {
+      renameInputRef.current?.focus()
+      renameInputRef.current?.select()
+    })
+  }, [renamingSessionId])
 
   // Auto-resize textarea without clipping placeholder
   useEffect(() => {
@@ -551,6 +599,102 @@ export default function AIHelperPage({ role = 'student' }) {
     setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams])
 
+  async function triggerAiTitleGeneration(sessionId, userText, assistantReply = '', { respectLock = true, showFeedback = false } = {}) {
+    if (!sessionId || !userText) return
+    setTitlingSessionIds(prev => {
+      const next = new Set(prev)
+      next.add(sessionId)
+      return next
+    })
+    try {
+      const aiTitle = await generateChatTitleWithGroq(userText, assistantReply)
+      if (!isMountedRef.current) return
+      if (aiTitle) {
+        setSessions(prev => prev.map(s => {
+          if (s.id !== sessionId) return s
+          if (respectLock && (s.titleLocked || s.subject)) return s
+          return { ...s, title: aiTitle }
+        }))
+        if (showFeedback) {
+          showToast(language === 'zh' ? '已重新生成对话标题' : 'Conversation title updated', 'success')
+        }
+      } else if (showFeedback) {
+        showToast(language === 'zh' ? '暂时无法生成标题，请稍后再试' : 'Could not regenerate title right now.', 'info')
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setTitlingSessionIds(prev => {
+          const next = new Set(prev)
+          next.delete(sessionId)
+          return next
+        })
+      }
+    }
+  }
+
+  function regenerateSessionTitle(sess) {
+    setSessionMenu(null)
+    if (!sess) return
+    const msgs = sess.messages || []
+    const firstUserIdx = msgs.findIndex(m => m?.role === 'user' && m?.content && !isWelcomeMessage(m.content))
+    if (firstUserIdx === -1) {
+      showToast(
+        language === 'zh' ? '该对话还没有消息，发送后会自动生成标题' : 'Send a message first to generate a title.',
+        'info'
+      )
+      return
+    }
+    const firstUserMsg = msgs[firstUserIdx]
+    const firstAssistantMsg = msgs.slice(firstUserIdx + 1).find(m => m?.role === 'assistant' && !m.isError && m?.content)
+    setSessions(prev => prev.map(s => s.id === sess.id ? { ...s, titleLocked: false } : s))
+    triggerAiTitleGeneration(sess.id, firstUserMsg.content, firstAssistantMsg?.content || '', {
+      respectLock: false,
+      showFeedback: true
+    })
+  }
+
+  function openSessionMenu(sessionId, triggerEl, e) {
+    e?.stopPropagation()
+    if (sessionMenu?.sessionId === sessionId) {
+      setSessionMenu(null)
+      return
+    }
+    const rect = triggerEl?.getBoundingClientRect?.()
+    if (!rect) return
+    const menuWidth = 176
+    const menuHeight = sessions.length > 1 ? 136 : 96
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const left = Math.max(12, Math.min(rect.right - menuWidth, vw - menuWidth - 12))
+    const openAbove = rect.bottom + menuHeight + 12 > vh && rect.top - menuHeight - 8 > 12
+    const top = openAbove ? Math.max(12, rect.top - menuHeight - 6) : Math.min(vh - menuHeight - 12, rect.bottom + 6)
+    setSessionMenu({ sessionId, top, left })
+  }
+
+  function startRenamingSession(sess) {
+    setSessionMenu(null)
+    if (!sess) return
+    setRenamingSessionId(sess.id)
+    setRenameDraft(sess.title || '')
+  }
+
+  function commitRenameSession() {
+    if (!renamingSessionId) return
+    const targetId = renamingSessionId
+    const nextTitle = renameDraft.trim()
+    setRenamingSessionId(null)
+    setRenameDraft('')
+    if (!nextTitle) return
+    setSessions(prev => prev.map(s => (
+      s.id === targetId ? { ...s, title: nextTitle.slice(0, 60), titleLocked: true } : s
+    )))
+  }
+
+  function cancelRenameSession() {
+    setRenamingSessionId(null)
+    setRenameDraft('')
+  }
+
   function createNewSession(subject = '') {
     const cleanSubject = String(subject || '').trim()
     const defaultTitle = language === 'zh' ? '新对话' : 'Untitled Chat'
@@ -561,13 +705,29 @@ export default function AIHelperPage({ role = 'student' }) {
     setSessions(prev => [created, ...prev])
     setActiveSessionId(created.id)
     setSessionsDrawerOpen(false)
+    setSessionMenu(null)
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
 
-  function deleteSession(sessionId, e) {
+  async function deleteSession(sessionId, e) {
     e?.stopPropagation()
+    setSessionMenu(null)
+    const targetSess = sessionsRef.current.find(s => s.id === sessionId)
+    const ok = await confirm({
+      title: language === 'zh' ? '删除对话' : 'Delete conversation',
+      message: language === 'zh'
+        ? `确定要删除「${targetSess?.title || '该对话'}」吗？删除后无法恢复。`
+        : `Delete "${targetSess?.title || 'this conversation'}"? This cannot be undone.`,
+      confirmText: language === 'zh' ? '删除' : 'Delete'
+    })
+    if (!ok) return
+
     if (streamingSessionIdRef.current === sessionId) {
       abortControllerRef.current?.abort()
+    }
+    if (renamingSessionId === sessionId) {
+      setRenamingSessionId(null)
+      setRenameDraft('')
     }
     const currentList = sessionsRef.current
     const remaining = currentList.filter(s => s.id !== sessionId)
@@ -688,6 +848,11 @@ export default function AIHelperPage({ role = 'student' }) {
     }
 
     updateSessionMessages(targetSessionId, [welcomeMessageRef.current])
+    const clearedSession = sessionsRef.current.find(s => s.id === targetSessionId)
+    if (clearedSession && !clearedSession.subject && !clearedSession.titleLocked) {
+      const resetTitle = isDefault ? 'General Chat' : (language === 'zh' ? '新对话' : 'Untitled Chat')
+      setSessions(prev => prev.map(s => s.id === targetSessionId ? { ...s, title: resetTitle } : s))
+    }
     if (isDefault) {
       lastCloudWriteRef.current = Date.now()
       safelyPersistChat(legacyChatKey, [welcomeMessageRef.current])
@@ -942,10 +1107,11 @@ export default function AIHelperPage({ role = 'student' }) {
       storageImage: imgData ? imgData.storageThumbnail : undefined
     }
 
-    const isGenericTitle = !targetSession?.subject && ['General Chat', 'New Chat', 'Untitled Chat', '新对话'].includes(targetSession?.title)
-    if (isGenericTitle && userText) {
-      const nextTitle = deriveSessionTitle(userText)
-      setSessions(prev => prev.map(s => s.id === targetSessionId ? { ...s, title: nextTitle } : s))
+    const shouldAutoTitle = !targetSession?.subject && !targetSession?.titleLocked && isGenericSessionTitle(targetSession?.title)
+    if (shouldAutoTitle) {
+      const fallbackDefault = language === 'zh' ? '新对话' : 'New Chat'
+      const fallbackTitle = deriveFallbackTitle(safeUserText, fallbackDefault, language)
+      setSessions(prev => prev.map(s => s.id === targetSessionId ? { ...s, title: fallbackTitle } : s))
     }
 
     const historySnapshot = messages
@@ -1024,6 +1190,9 @@ export default function AIHelperPage({ role = 'student' }) {
       }
       updateSessionMessages(targetSessionId, prev => [...prev, assistantMsg])
       saveMessageToCloud(assistantMsg, targetSessionId)
+      if (shouldAutoTitle) {
+        triggerAiTitleGeneration(targetSessionId, safeUserText, answer, { respectLock: true })
+      }
     } catch (err) {
       if (err?.name === 'AbortError') {
         const partial = stripStreamingActionTags(streamingContentRef.current || '').trim()
@@ -1189,15 +1358,26 @@ export default function AIHelperPage({ role = 'student' }) {
   }
 
   const isActiveSessionStreaming = loading && streamingSessionId === resolvedActiveSessionId
+  const isActiveSessionTitling = titlingSessionIds.has(resolvedActiveSessionId)
   const headerTitle = isManager
     ? (language === 'zh' ? '管理端 AI 助手' : 'Manager AI Assistant')
     : t('ai.title')
-  const showActiveTopicBadge = Boolean(
-    activeSession && (activeSession.subject || (activeSession.id !== 'default' && activeSession.title))
-  )
+  const hasCustomSessionTitle = Boolean(activeSession && !isGenericSessionTitle(activeSession.title))
+  const primaryHeaderTitle = hasCustomSessionTitle ? activeSession.title : headerTitle
   const headerSubtitle = isManager
     ? (language === 'zh' ? '查询学生档案、打卡、工单与学情数据' : 'Query student records, check-ins, feedback, and reports')
     : t('ai.subtitle')
+
+  const groupedSessions = useMemo(() => groupSessionsByDate(sessions), [sessions])
+  const groupLabels = {
+    today: language === 'zh' ? '今天' : 'Today',
+    yesterday: language === 'zh' ? '昨天' : 'Yesterday',
+    earlier: language === 'zh' ? '更早' : 'Earlier'
+  }
+  const activeMenuSession = sessionMenu ? sessions.find(s => s.id === sessionMenu.sessionId) : null
+  const activeMenuHasUserMessages = Boolean(
+    activeMenuSession?.messages?.some(m => m?.role === 'user' && m?.content && !isWelcomeMessage(m.content))
+  )
 
   return (
     <>
@@ -1206,6 +1386,50 @@ export default function AIHelperPage({ role = 'student' }) {
         description="Get instant answers, concept explanations, and revision schedules from your personal AI academic tutor."
       />
       {ConfirmDialog}
+      {sessionMenu && activeMenuSession && (
+        <div
+          ref={sessionMenuRef}
+          role="menu"
+          className="ai-session-menu fixed z-[70] w-44 rounded-xl border p-1.5 text-xs"
+          style={{ top: `${sessionMenu.top}px`, left: `${sessionMenu.left}px` }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => startRenamingSession(activeMenuSession)}
+            className="!min-h-0 !min-w-0 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium transition-colors hover:bg-white/10"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <Pencil className="h-3.5 w-3.5 shrink-0 opacity-75" />
+            <span className="truncate">{language === 'zh' ? '重命名' : 'Rename'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!activeMenuHasUserMessages || titlingSessionIds.has(activeMenuSession.id)}
+            onClick={() => regenerateSessionTitle(activeMenuSession)}
+            className="!min-h-0 !min-w-0 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-theme-400" />
+            <span className="truncate">{language === 'zh' ? 'AI 重新生成标题' : 'Regenerate title'}</span>
+          </button>
+          {sessions.length > 1 && (
+            <>
+              <div className="my-1 border-t" style={{ borderColor: 'var(--border)' }} />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={e => deleteSession(activeMenuSession.id, e)}
+                className="!min-h-0 !min-w-0 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left font-medium text-rose-400 transition-colors hover:bg-rose-500/15"
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{language === 'zh' ? '删除对话' : 'Delete'}</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <main className="ai-helper-shell scrollbar-hide flex h-full min-w-0 flex-1 flex-col overflow-hidden pt-safe lg:flex-row lg:gap-5 lg:p-6" style={{ background: 'var(--bg-primary)' }}>
         <aside className="ai-helper-panel card hidden w-64 shrink-0 lg:flex lg:h-full lg:flex-col lg:overflow-hidden xl:w-72">
           <div className="mb-3 flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
@@ -1239,53 +1463,38 @@ export default function AIHelperPage({ role = 'student' }) {
                 <MessageSquarePlus className="h-4 w-4 shrink-0" />
                 <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
               </button>
-              <div className="flex-1 space-y-1.5 overflow-y-auto scrollbar-hide pr-0.5">
-                {sessions.map(sess => {
-                  const isActive = sess.id === resolvedActiveSessionId
-                  const isSessStreaming = loading && streamingSessionId === sess.id
-                  return (
-                    <div
-                      key={sess.id}
-                      className={`group flex items-center gap-1.5 rounded-xl border px-2.5 py-2 transition-all ${
-                        isActive
-                          ? 'border-theme-500/40 bg-theme-500/15 text-white'
-                          : 'border-transparent bg-white/[0.02] text-slate-300 hover:border-white/10 hover:bg-white/5'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setActiveSessionId(sess.id)}
-                        className="!min-h-0 !min-w-0 flex min-w-0 flex-1 flex-col items-start text-left text-xs"
-                      >
-                        <div className="flex w-full min-w-0 items-center gap-1.5">
-                          <MessageSquare className="h-3.5 w-3.5 shrink-0 text-theme-400" />
-                          <span className="truncate font-medium">{sess.title}</span>
-                          {isSessStreaming && (
-                            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-theme-300" />
-                          )}
-                        </div>
-                        {sess.subject && (
-                          <span className="mt-1 inline-block max-w-full truncate rounded-md bg-theme-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-theme-300">
-                            {sess.subject}
-                          </span>
-                        )}
-                      </button>
-                      {sessions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={e => deleteSession(sess.id, e)}
-                          aria-label={`Delete conversation ${sess.title}`}
-                          title={language === 'zh' ? '删除对话' : 'Delete conversation'}
-                          className={`!min-h-0 !min-w-0 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-all hover:bg-rose-500/15 hover:text-rose-300 focus:opacity-100 ${
-                            isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-                          }`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+              <div
+                className="flex-1 overflow-y-auto scrollbar-hide pr-0.5"
+                onScroll={() => sessionMenu && setSessionMenu(null)}
+              >
+                {groupedSessions.map((group, gIdx) => (
+                  <div key={group.key} className={gIdx > 0 ? 'mt-3' : ''}>
+                    <div className="ai-session-group-label px-2.5 pb-1 pt-0.5 text-[11px] font-medium tracking-wide">
+                      {groupLabels[group.key]}
                     </div>
-                  )
-                })}
+                    <div className="space-y-0.5">
+                      {group.sessions.map(sess => (
+                        <SessionListItem
+                          key={sess.id}
+                          sess={sess}
+                          isActive={sess.id === resolvedActiveSessionId}
+                          isStreaming={loading && streamingSessionId === sess.id}
+                          isTitling={titlingSessionIds.has(sess.id)}
+                          isMenuOpen={sessionMenu?.sessionId === sess.id}
+                          isRenaming={renamingSessionId === sess.id}
+                          renameDraft={renameDraft}
+                          renameInputRef={renameInputRef}
+                          language={language}
+                          onSelect={() => setActiveSessionId(sess.id)}
+                          onOpenMenu={(el, e) => openSessionMenu(sess.id, el, e)}
+                          onRenameChange={setRenameDraft}
+                          onRenameCommit={commitRenameSession}
+                          onRenameCancel={cancelRenameSession}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           ) : (
@@ -1329,21 +1538,34 @@ export default function AIHelperPage({ role = 'student' }) {
                 <Bot className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h1 className="truncate font-heading text-base font-bold md:text-lg">{headerTitle}</h1>
-                  {showActiveTopicBadge && (
-                    <span className="inline-flex max-w-[140px] shrink-0 items-center truncate rounded-full border border-theme-500/30 bg-theme-500/15 px-2 py-0.5 text-[11px] font-semibold text-theme-300">
-                      {activeSession.subject || activeSession.title}
-                    </span>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <h1
+                    className="min-w-0 truncate font-heading text-[15px] font-bold leading-snug md:text-base"
+                    title={primaryHeaderTitle}
+                  >
+                    {primaryHeaderTitle}
+                  </h1>
+                  {isActiveSessionTitling && (
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-theme-400" />
                   )}
                 </div>
-                <p className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>{headerSubtitle}</p>
+                <div className="flex min-w-0 items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {activeSession?.subject && (
+                    <span className="max-w-[140px] shrink-0 rounded-md bg-theme-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-theme-400">
+                      <span className="block truncate">{activeSession.subject}</span>
+                    </span>
+                  )}
+                  <p className="min-w-0 truncate">
+                    {hasCustomSessionTitle ? headerTitle : headerSubtitle}
+                  </p>
+                </div>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                className="lg:hidden !min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm text-slate-300 transition-colors hover:bg-white/10"
+                className="lg:hidden !min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10"
+                style={{ color: 'var(--text-muted)' }}
                 onClick={() => setSessionsDrawerOpen(true)}
                 aria-label="Open conversations"
                 title={language === 'zh' ? '对话列表' : 'Conversations'}
@@ -1352,7 +1574,7 @@ export default function AIHelperPage({ role = 'student' }) {
               </button>
               <button
                 type="button"
-                className="!min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm text-theme-300 transition-colors hover:bg-theme-500/15"
+                className="!min-h-0 !min-w-0 flex h-9 w-9 items-center justify-center rounded-xl text-sm text-theme-400 transition-colors hover:bg-theme-500/15"
                 onClick={() => createNewSession()}
                 aria-label="New chat"
                 title={language === 'zh' ? '新建对话' : 'New chat'}
@@ -1373,17 +1595,18 @@ export default function AIHelperPage({ role = 'student' }) {
           </header>
 
           {sessionsDrawerOpen && (
-            <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden" onClick={() => setSessionsDrawerOpen(false)}>
-              <div className="absolute inset-x-0 bottom-0 flex max-h-[70vh] flex-col rounded-t-2xl border-t border-white/10 bg-[#0F172A] p-4 pb-safe" onClick={e => e.stopPropagation()}>
+            <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden" onClick={() => { setSessionsDrawerOpen(false); setSessionMenu(null) }}>
+              <div className="ai-session-drawer absolute inset-x-0 bottom-0 flex max-h-[72vh] flex-col rounded-t-2xl border-t p-4 pb-safe" onClick={e => e.stopPropagation()}>
                 <div className="mb-3 flex items-center justify-between">
-                  <h3 className="font-heading text-sm font-bold text-white">
+                  <h3 className="font-heading text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
                     {language === 'zh' ? '对话列表' : 'Conversations'} ({sessions.length})
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setSessionsDrawerOpen(false)}
+                    onClick={() => { setSessionsDrawerOpen(false); setSessionMenu(null) }}
                     aria-label="Close conversations"
-                    className="!min-h-0 !min-w-0 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+                    className="!min-h-0 !min-w-0 flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/10"
+                    style={{ color: 'var(--text-muted)' }}
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -1396,46 +1619,39 @@ export default function AIHelperPage({ role = 'student' }) {
                   <MessageSquarePlus className="h-4 w-4" />
                   <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
                 </button>
-                <div className="flex-1 space-y-1.5 overflow-y-auto">
-                  {sessions.map(sess => {
-                    const isActive = sess.id === resolvedActiveSessionId
-                    return (
-                      <div
-                        key={sess.id}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
-                          isActive
-                            ? 'border-theme-500/40 bg-theme-500/15 text-white'
-                            : 'border-white/5 bg-white/[0.02] text-slate-300'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => { setActiveSessionId(sess.id); setSessionsDrawerOpen(false) }}
-                          className="!min-h-0 !min-w-0 flex min-w-0 flex-1 flex-col items-start py-0.5 text-left"
-                        >
-                          <div className="flex w-full min-w-0 items-center gap-1.5">
-                            <MessageSquare className="h-3.5 w-3.5 shrink-0 text-theme-400" />
-                            <span className="truncate font-medium">{sess.title}</span>
-                          </div>
-                          {sess.subject && (
-                            <span className="mt-1 inline-block rounded-md bg-theme-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-theme-300">
-                              {sess.subject}
-                            </span>
-                          )}
-                        </button>
-                        {sessions.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={e => deleteSession(sess.id, e)}
-                            aria-label={`Delete ${sess.title}`}
-                            className="!min-h-0 !min-w-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-500/15 hover:text-rose-300"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                <div
+                  className="flex-1 overflow-y-auto"
+                  onScroll={() => sessionMenu && setSessionMenu(null)}
+                >
+                  {groupedSessions.map((group, gIdx) => (
+                    <div key={group.key} className={gIdx > 0 ? 'mt-3' : ''}>
+                      <div className="ai-session-group-label px-2.5 pb-1 pt-0.5 text-[11px] font-medium tracking-wide">
+                        {groupLabels[group.key]}
                       </div>
-                    )
-                  })}
+                      <div className="space-y-0.5">
+                        {group.sessions.map(sess => (
+                          <SessionListItem
+                            key={sess.id}
+                            sess={sess}
+                            isActive={sess.id === resolvedActiveSessionId}
+                            isStreaming={loading && streamingSessionId === sess.id}
+                            isTitling={titlingSessionIds.has(sess.id)}
+                            isMenuOpen={sessionMenu?.sessionId === sess.id}
+                            isRenaming={renamingSessionId === sess.id}
+                            renameDraft={renameDraft}
+                            renameInputRef={renameInputRef}
+                            language={language}
+                            alwaysShowMenuTrigger
+                            onSelect={() => { setActiveSessionId(sess.id); setSessionsDrawerOpen(false); setSessionMenu(null) }}
+                            onOpenMenu={(el, e) => openSessionMenu(sess.id, el, e)}
+                            onRenameChange={setRenameDraft}
+                            onRenameCommit={commitRenameSession}
+                            onRenameCancel={cancelRenameSession}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -1785,6 +2001,125 @@ function TypingIndicator() {
         <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
         <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
         <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
+      </div>
+    </div>
+  )
+}
+
+function SessionListItem({
+  sess,
+  isActive,
+  isStreaming,
+  isTitling,
+  isMenuOpen,
+  isRenaming,
+  renameDraft,
+  renameInputRef,
+  language,
+  alwaysShowMenuTrigger = false,
+  onSelect,
+  onOpenMenu,
+  onRenameChange,
+  onRenameCommit,
+  onRenameCancel
+}) {
+  if (isRenaming) {
+    return (
+      <div className={`ai-session-item is-active flex items-center gap-1 rounded-lg px-2 py-1.5`}>
+        <input
+          ref={renameInputRef}
+          type="text"
+          value={renameDraft}
+          maxLength={60}
+          onChange={e => onRenameChange(e.target.value)}
+          onBlur={onRenameCommit}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
+              e.preventDefault()
+              onRenameCommit()
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              onRenameCancel()
+            }
+          }}
+          aria-label={language === 'zh' ? '重命名对话' : 'Rename conversation'}
+          className="min-w-0 flex-1 rounded-md border border-theme-400/60 bg-black/15 px-2 py-1 text-[13px] leading-snug outline-none focus:border-theme-400"
+          style={{ color: 'var(--text-primary)', fontSize: '13px' }}
+        />
+        <button
+          type="button"
+          onMouseDown={e => e.preventDefault()}
+          onClick={onRenameCommit}
+          aria-label={language === 'zh' ? '保存标题' : 'Save title'}
+          className="!min-h-0 !min-w-0 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-emerald-400 transition-colors hover:bg-emerald-500/15"
+        >
+          <Check className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          onMouseDown={e => e.preventDefault()}
+          onClick={onRenameCancel}
+          aria-label={language === 'zh' ? '取消重命名' : 'Cancel rename'}
+          className="!min-h-0 !min-w-0 flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-70 transition-colors hover:bg-white/10 hover:opacity-100"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={`ai-session-item group relative flex items-center rounded-lg transition-colors ${
+        isActive ? 'is-active' : ''
+      } ${isMenuOpen ? 'is-menu-open' : ''}`}
+    >
+      <button
+        type="button"
+        onClick={onSelect}
+        title={sess.title}
+        className={`!min-h-0 !min-w-0 flex min-w-0 flex-1 flex-col items-start rounded-lg px-2.5 py-2 text-left ${
+          alwaysShowMenuTrigger ? 'pr-9' : ''
+        }`}
+      >
+        <div className="flex w-full min-w-0 items-center gap-1.5">
+          <span className={`block min-w-0 flex-1 truncate text-[13px] leading-snug ${isActive ? 'font-medium' : 'font-normal'}`}>
+            {sess.title}
+          </span>
+          {(isStreaming || isTitling) && (
+            <Loader2 className="h-3 w-3 shrink-0 animate-spin text-theme-400" />
+          )}
+        </div>
+        {sess.subject && sess.subject !== sess.title && (
+          <span className="mt-0.5 block max-w-full truncate text-[10px] font-medium text-theme-400">
+            {sess.subject}
+          </span>
+        )}
+      </button>
+
+      <div
+        className={
+          alwaysShowMenuTrigger
+            ? 'absolute inset-y-0 right-1 flex items-center'
+            : `ai-session-action-veil absolute inset-y-0 right-0 flex items-center rounded-r-lg pl-5 pr-1 transition-opacity ${
+                isMenuOpen
+                  ? 'pointer-events-auto opacity-100'
+                  : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
+              }`
+        }
+      >
+        <button
+          type="button"
+          onClick={e => onOpenMenu(e.currentTarget, e)}
+          aria-label={language === 'zh' ? `更多操作：${sess.title}` : `More options for ${sess.title}`}
+          aria-haspopup="menu"
+          aria-expanded={isMenuOpen}
+          className={`!min-h-0 !min-w-0 flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-white/10 ${
+            alwaysShowMenuTrigger ? 'opacity-65 hover:opacity-100' : 'opacity-80 hover:opacity-100'
+          }`}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
       </div>
     </div>
   )

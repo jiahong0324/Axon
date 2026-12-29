@@ -2,6 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { markdownToHtml } from '../markdown.js'
 import { stripStreamingActionTags } from '../actions/parser.js'
 import { createThinkFilter } from '../../../api/groq.js'
+import {
+  deriveFallbackTitle,
+  groupSessionsByDate,
+  isGenericSessionTitle,
+  sanitizeGeneratedTitle
+} from '../chatSessionTitle.js'
 
 describe('markdownToHtml AI rendering edge cases', () => {
   it('preserves $ and $$ inside fenced code blocks without KaTeX corruption', () => {
@@ -90,5 +96,41 @@ describe('createThinkFilter chunk boundary handling', () => {
     filter.push('10 and y <t')
     filter.flush()
     expect(out).toBe('Check x < 10 and y <t')
+  })
+})
+
+describe('chatSessionTitle helpers', () => {
+  it('sanitizes AI-generated titles from quotes, prefixes, think tags, and trailing punctuation', () => {
+    expect(sanitizeGeneratedTitle('<think>thinking...</think>标题：《今日日程安排》。')).toBe('今日日程安排')
+    expect(sanitizeGeneratedTitle('Title: "Calculus Exam Review!"\nExtra explanation line')).toBe('Calculus Exam Review')
+    expect(sanitizeGeneratedTitle('   ')).toBe('')
+  })
+
+  it('derives clean fallback titles by stripping conversational Chinese and English openers', () => {
+    expect(deriveFallbackTitle('我想知道今天有什么特别的事情吗？', '新对话', 'zh')).toBe('今天有什么特别的事情吗')
+    expect(deriveFallbackTitle('Can you please help me plan my Data Structures exam?', 'New Chat', 'en')).toBe('Plan my Data Structures exam')
+    expect(deriveFallbackTitle('[Attached Study Image / Diagram]', '新对话', 'zh')).toBe('图片分析')
+    expect(deriveFallbackTitle('[Attached Study Image / Diagram]', 'New Chat', 'en')).toBe('Image Analysis')
+  })
+
+  it('identifies generic placeholder titles accurately', () => {
+    expect(isGenericSessionTitle('General Chat')).toBe(true)
+    expect(isGenericSessionTitle('新对话')).toBe(true)
+    expect(isGenericSessionTitle('今日日程安排')).toBe(false)
+  })
+
+  it('groups sessions into today, yesterday, and earlier sorted newest first', () => {
+    const now = new Date('2026-12-29T15:00:00')
+    const sessions = [
+      { id: 'old', title: 'Old Chat', updatedAt: '2026-12-20T10:00:00' },
+      { id: 'today-1', title: 'Morning', updatedAt: '2026-12-29T08:00:00' },
+      { id: 'yday', title: 'Yesterday', updatedAt: '2026-12-28T20:00:00' },
+      { id: 'today-2', title: 'Afternoon', updatedAt: '2026-12-29T14:00:00' }
+    ]
+    const groups = groupSessionsByDate(sessions, now)
+    expect(groups.map(g => g.key)).toEqual(['today', 'yesterday', 'earlier'])
+    expect(groups[0].sessions.map(s => s.id)).toEqual(['today-2', 'today-1'])
+    expect(groups[1].sessions.map(s => s.id)).toEqual(['yday'])
+    expect(groups[2].sessions.map(s => s.id)).toEqual(['old'])
   })
 })

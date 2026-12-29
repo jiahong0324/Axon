@@ -134,10 +134,13 @@ export default async function handler(req, res) {
 
   const caller = auth.user
   const callerRole = auth.role
+  const requestedMode = req.body?.mode
+  const rateLimitBucket = requestedMode === 'title' ? `ai-title:${caller.id}` : `ai:${caller.id}`
+  const rateLimitMax = requestedMode === 'title' ? 60 : (callerRole === 'manager' ? 60 : 30)
   const allowed = await checkPersistentRateLimit(
     authSupabase,
-    `ai:${caller.id}`,
-    callerRole === 'manager' ? 60 : 30,
+    rateLimitBucket,
+    rateLimitMax,
     60
   )
   if (!allowed) {
@@ -155,7 +158,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { mode, prompt, systemContext, base64Image, mimeType, history = [], stream = false } = req.body || {}
+    const { mode, prompt, assistantReply = '', systemContext, base64Image, mimeType, history = [], stream = false } = req.body || {}
     if (mode !== 'diagnostic' && mode !== 'audio') {
       if (typeof prompt !== 'string' || !prompt.trim()) {
         return res.status(400).json({ error: 'A valid prompt string is required' })
@@ -239,6 +242,172 @@ export default async function handler(req, res) {
         role: msg.role,
         content: msg.content.length > 1500 ? msg.content.slice(0, 1500) + '...' : msg.content
       }))
+
+    if (mode === 'title') {
+      const safeUserPrompt = String(prompt || '').trim().slice(0, 400)
+      const safeAssistantSnippet = typeof assistantReply === 'string'
+        ? assistantReply
+            .replace(/<axon_action>[\s\S]*?(?:<\/axon_action>|$)/gi, '')
+            .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+            .trim()
+            .slice(0, 500)
+        : ''
+
+      const titleSystemPrompt = [
+        'Generate a concise, natural conversation title summarizing the topic.',
+        'Rules:',
+        '- Match the exact language of the user message (Chinese -> 4-10 Chinese characters; English/Malay -> 2-5 short words).',
+        '- Focus on the core subject/intent, removing conversational fillers like "我想知道", "帮我看看", "Can you", "Please".',
+        '- Output ONLY the title text. No quotes, no markdown, no prefixes like "Title:", no trailing punctuation, no explanation.'
+      ].join('\n')
+
+      const titleUserContent = safeAssistantSnippet
+        ? `User message:\n${safeUserPrompt}\n\nAssistant reply snippet:\n${safeAssistantSnippet}`
+        : `User message:\n${safeUserPrompt}`
+
+      const cleanTitleOutput = (raw) => {
+        const stripped = String(raw || '')
+          .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+          .split('\n')
+          .map(line => line.trim())
+          .find(Boolean) || ''
+        return stripped
+          .replace(/^(?:title|chat\s*title|topic|标题|对话标题|主题)\s*[:：\-–—]\s*/i, '')
+          .replace(/^[`"'“”‘’《》【】\[\]()（）]+/, '')
+          .replace(/[`"'“”‘’《》【】\[\]()（）。．.？?！!，,：:；;…]+$/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+      }
+
+      if (apiKey) {
+        const groqTitleModels = [
+          { model: 'llama-3.1-8b-instant', maxTokens: 48 },
+          { model: 'openai/gpt-oss-20b', maxTokens: 160 },
+          { model: 'openai/gpt-oss-120b', maxTokens: 160 }
+        ]
+        for (const { model, maxTokens } of groqTitleModels) {
+          try {
+            const groqRes = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${apiKey}`
+              },
+              body: JSON.stringify({
+                model,
+                messages: [
+                  { role: 'system', content: titleSystemPrompt },
+                  { role: 'user', content: titleUserContent }
+                ],
+                max_tokens: maxTokens,
+                temperature: 0.3
+              })
+            }, 8000)
+            const data = await groqRes.json().catch(() => ({}))
+            if (groqRes.ok) {
+              const title = cleanTitleOutput(data.choices?.[0]?.message?.content || '')
+              if (title) {
+                return res.status(200).json({ content: title, provider: 'groq', model })
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (geminiKey) {
+        const geminiTitleModels = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']
+        for (const modelName of geminiTitleModels) {
+          try {
+            const geminiRes = await fetchWithTimeout(
+              `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': geminiKey
+                },
+                body: JSON.stringify({
+                  systemInstruction: { parts: [{ text: titleSystemPrompt }] },
+                  contents: [{ role: 'user', parts: [{ text: titleUserContent }] }],
+                  generationConfig: { temperature: 0.3, maxOutputTokens: 64 }
+                })
+              },
+              8000
+            )
+            const gData = await geminiRes.json().catch(() => ({}))
+            if (geminiRes.ok) {
+              const raw = gData.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || ''
+              const title = cleanTitleOutput(raw)
+              if (title) {
+                return res.status(200).json({ content: title, provider: 'gemini', model: modelName, fallback: true })
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (openrouterKey) {
+        const orTitleModels = ['openai/gpt-4o-mini', 'google/gemini-2.5-flash']
+        for (const modelName of orTitleModels) {
+          try {
+            const orRes = await fetchWithTimeout('https://openrouter.ai/api/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${openrouterKey}`,
+                'HTTP-Referer': 'https://axon-com.vercel.app',
+                'X-Title': 'Axon'
+              },
+              body: JSON.stringify({
+                model: modelName,
+                messages: [
+                  { role: 'system', content: titleSystemPrompt },
+                  { role: 'user', content: titleUserContent }
+                ],
+                max_tokens: 48,
+                temperature: 0.3
+              })
+            }, 8000)
+            const data = await orRes.json().catch(() => ({}))
+            if (orRes.ok) {
+              const title = cleanTitleOutput(data.choices?.[0]?.message?.content || '')
+              if (title) {
+                return res.status(200).json({ content: title, provider: 'openrouter', model: modelName, fallback: true })
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (cfAccountId && cfApiToken) {
+        try {
+          const resCf = await fetchWithTimeout(
+            `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/@cf/meta/llama-3.1-8b-instruct`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${cfApiToken}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                messages: [
+                  { role: 'system', content: titleSystemPrompt },
+                  { role: 'user', content: titleUserContent }
+                ]
+              })
+            },
+            8000
+          )
+          const data = await resCf.json().catch(() => ({}))
+          const title = cleanTitleOutput(data.result?.response || '')
+          if (resCf.ok && title) {
+            return res.status(200).json({ content: title, provider: 'cloudflare', model: '@cf/meta/llama-3.1-8b-instruct', fallback: true })
+          }
+        } catch (_) {}
+      }
+
+      return res.status(503).json({ error: 'Title generation unavailable' })
+    }
 
     if (mode === 'audio') {
       if (!apiKey) {
