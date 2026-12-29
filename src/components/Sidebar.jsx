@@ -1,4 +1,4 @@
-import { Award, Bell, BookOpen, Bot, CalendarDays, CheckSquare, Flame, LayoutDashboard, LogOut, MoreHorizontal, Search, Settings, X, MessageSquare, Globe } from 'lucide-react'
+import { Award, Bell, BookOpen, Bot, CalendarDays, CheckSquare, Flame, LayoutDashboard, LogOut, MoreHorizontal, Settings, X, MessageSquare, Globe } from 'lucide-react'
 import { Suspense, lazy, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -45,24 +45,12 @@ export default function Sidebar({ user }) {
   return (
     <>
       <aside className="student-sidebar hidden w-60 shrink-0 border-r border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E293B] p-4 md:flex md:flex-col">
-        <div className="mb-4 flex items-center justify-between px-2 shrink-0">
-          <div className="flex items-center gap-3">
-            <img src="/icons/logo.png" alt="Axon logo" className="h-8 w-8 rounded-lg object-contain" />
-            <div>
-              <p className="font-heading text-lg font-bold gradient-text">Axon</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{t('sidebar.tagline')}</p>
-            </div>
+        <div className="mb-4 flex items-center gap-3 px-2 shrink-0">
+          <img src="/icons/logo.png" alt="Axon logo" className="h-8 w-8 rounded-lg object-contain" />
+          <div>
+            <p className="font-heading text-lg font-bold gradient-text">Axon</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('sidebar.tagline')}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('axon:open-command-palette'))}
-            aria-label="Quick search (Ctrl+K)"
-            title="Quick search (Ctrl/⌘ K)"
-            className="!min-h-0 !min-w-0 flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-medium text-slate-400 hover:bg-white/10 hover:text-white transition-colors"
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span>⌘K</span>
-          </button>
         </div>
         <nav className="flex flex-1 flex-col gap-1.5 overflow-y-auto scrollbar-hide py-1">
           {navItems.map(item => (
