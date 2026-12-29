@@ -48,6 +48,19 @@ html, body, #root {
   padding: 0;
 }
 
+/* iOS standalone PWA with black-translucent + viewport-fit=cover under-reports 100dvh
+   by the status bar height, leaving a gap below the fixed bottom nav. Scoped to iOS WebKit
+   so Android standalone PWAs still resize with 100dvh + interactive-widget=resizes-content. */
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    html, body, #root, .page-shell {
+      height: 100% !important;
+      height: 100vh !important;
+      max-height: 100vh !important;
+    }
+  }
+}
+
 body.keyboard-open .bottom-nav,
 body.modal-open .bottom-nav {
   display: none !important;
