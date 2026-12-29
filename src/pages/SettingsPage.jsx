@@ -1,4 +1,4 @@
-import { Download, FileJson, LogOut, Mail, Save, ShieldAlert, Upload } from 'lucide-react'
+import { Download, FileJson, LogOut, Mail, Save, ShieldAlert, SlidersHorizontal, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import SEO from '../components/SEO'
@@ -19,6 +19,8 @@ import { fetchExerciseData } from '../lib/exerciseUtils'
 import { fetchNutritionData, formatMealTime } from '../lib/nutritionUtils'
 import { logActivity } from '../lib/logActivity'
 import { updateAuthCache } from '../components/ProtectedRoute'
+import GradingScaleModal from '../components/results/GradingScaleModal'
+import { getActiveGradingSystem } from '../lib/tarumtGrading'
 import {
   Section,
   Field,
@@ -62,6 +64,8 @@ export default function SettingsPage() {
   const [sendingDigest, setSendingDigest] = useState(false)
   const [exportingBackup, setExportingBackup] = useState(false)
   const [restoringBackup, setRestoringBackup] = useState(false)
+  const [showGradingModal, setShowGradingModal] = useState(false)
+  const [gradingScale, setGradingScale] = useState(() => getActiveGradingSystem())
   const backupInputRef = useRef(null)
 
   async function sendAcademicEmail() {
@@ -1016,9 +1020,16 @@ export default function SettingsPage() {
 
   const [prefTick, setPrefTick] = useState(0)
   useEffect(() => {
-    const handleSync = () => setPrefTick(t => t + 1)
+    const handleSync = () => {
+      setPrefTick(t => t + 1)
+      setGradingScale(getActiveGradingSystem())
+    }
     window.addEventListener('preferences-synced', handleSync)
-    return () => window.removeEventListener('preferences-synced', handleSync)
+    window.addEventListener('grading-scale-changed', handleSync)
+    return () => {
+      window.removeEventListener('preferences-synced', handleSync)
+      window.removeEventListener('grading-scale-changed', handleSync)
+    }
   }, [])
 
   useEffect(() => {
@@ -1059,6 +1070,29 @@ export default function SettingsPage() {
           <Field label="Course"><input className="input" value={profile.course} onChange={e => setProfile({ ...profile, course: e.target.value })} /></Field>
           <Field label="Student ID"><input className="input" value={profile.student_id} onChange={e => setProfile({ ...profile, student_id: e.target.value })} /></Field>
           <Field label="Avatar color"><select className="input" value={profile.avatar_color} onChange={e => setProfile({ ...profile, avatar_color: e.target.value })}>{['blue', 'purple', 'green', 'cyan', 'orange', 'red'].map(c => <option key={c}>{c}</option>)}</select></Field>
+          <div>
+            <span className="label">Grading Scale</span>
+            <div className="mt-1 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm font-semibold text-white truncate">
+                  {gradingScale.shortName}
+                </span>
+                {gradingScale.isCustom && (
+                  <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-semibold text-blue-300 border border-blue-500/25">
+                    Custom
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGradingModal(true)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-blue-400" />
+                <span>Edit</span>
+              </button>
+            </div>
+          </div>
           <button className="btn-primary w-full md:w-auto" onClick={saveProfile}><Save className="h-4 w-4" /> Save Profile</button>
         </Section>
 
@@ -1243,6 +1277,15 @@ export default function SettingsPage() {
           </div>
         </Section>
       </div>
+      <GradingScaleModal
+        isOpen={showGradingModal}
+        onClose={() => setShowGradingModal(false)}
+        user={user}
+        onSaved={next => {
+          setGradingScale(next || getActiveGradingSystem())
+          showToast('Grading scale updated.', 'success')
+        }}
+      />
       {ConfirmDialog}
     </main>
   </>

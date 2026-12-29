@@ -22,7 +22,9 @@ export const PREFERENCE_LABELS = {
   axon_exam_notify: { name: 'Exam Starting Alerts', format: v => v === 'true' ? 'Enabled' : 'Disabled' },
   axon_notify_minutes: { name: 'Class/Exam Alert Lead Time', format: v => `${v} minutes before` },
   axon_attendance_notify: { name: 'Attendance Code Reminder', format: v => v === 'true' ? 'Enabled' : 'Disabled' },
-  axon_attendance_minutes: { name: 'Attendance Reminder Lead Time', format: v => `${v} minutes before` }
+  axon_attendance_minutes: { name: 'Attendance Reminder Lead Time', format: v => `${v} minutes before` },
+  axon_grading_system: { name: 'Grading Scale Preset', format: v => v },
+  axon_custom_grading_scale: { name: 'Custom Grading Scale', format: v => v ? 'Custom' : 'Default' }
 }
 
 export const DEFAULT_PREFERENCES = {
@@ -46,7 +48,9 @@ export const DEFAULT_PREFERENCES = {
   appLanguage: 'en',
   axon_semester_name: '',
   axon_semester_start_date: '',
-  axon_semester_end_date: ''
+  axon_semester_end_date: '',
+  axon_grading_system: 'tarumt',
+  axon_custom_grading_scale: ''
 }
 
 export async function syncPreferences(user) {
@@ -64,6 +68,8 @@ export async function syncPreferences(user) {
       localStorage.removeItem('aiManagerChat')
       localStorage.removeItem('axon_ai_sessions_v1')
       localStorage.removeItem('axon_ai_manager_sessions_v1')
+      localStorage.removeItem('axon_grading_system')
+      localStorage.removeItem('axon_custom_grading_scale')
     }
     localStorage.setItem('axon_last_user_id', user.id)
   } catch (_) {}
@@ -103,6 +109,7 @@ export async function syncPreferences(user) {
 
   // Dispatch custom events to keep ThemeProvider and other settings state in sync dynamically
   window.dispatchEvent(new CustomEvent('preferences-synced'))
+  window.dispatchEvent(new CustomEvent('grading-scale-changed'))
 
   if (needsUpload) {
     try {
@@ -270,4 +277,48 @@ export async function saveSemesterPreferences(user, { name, startDate, endDate, 
   }
 
   return updatedUser
+}
+
+export async function saveGradingScalePreferences(user, { presetId = 'tarumt', customGradesJson = '' }) {
+  const nextPreset = String(presetId || 'tarumt')
+  const nextCustom = String(customGradesJson || '')
+
+  safeSetItem('axon_grading_system', nextPreset)
+  if (nextCustom) {
+    safeSetItem('axon_custom_grading_scale', nextCustom)
+  } else {
+    try {
+      localStorage.removeItem('axon_custom_grading_scale')
+    } catch (_) {}
+  }
+
+  window.dispatchEvent(new CustomEvent('grading-scale-changed'))
+
+  let currentUser = user
+  if (!currentUser) {
+    try {
+      const { data: { user: authUser } } = await supabase.auth.getUser()
+      currentUser = authUser
+    } catch (err) {
+      console.error('Error fetching user for grading scale sync:', err)
+    }
+  }
+
+  if (!currentUser) return
+
+  try {
+    const existingPrefs = currentUser.user_metadata?.preferences || {}
+    await supabase.auth.updateUser({
+      data: {
+        ...currentUser.user_metadata,
+        preferences: {
+          ...existingPrefs,
+          axon_grading_system: nextPreset,
+          axon_custom_grading_scale: nextCustom
+        }
+      }
+    })
+  } catch (err) {
+    console.error('Failed to sync grading scale preferences:', err)
+  }
 }

@@ -1,15 +1,33 @@
-export default function GradingScaleCard({ system, highlightGrade = '' }) {
+import { SlidersHorizontal } from 'lucide-react'
+
+export default function GradingScaleCard({ system, highlightGrade = '', onEdit }) {
   if (!system) return null
 
   return (
-    <div className="lg:col-span-1 rounded-2xl bg-[#131b2e] p-6 shadow-xl sticky top-6">
-      <div className="mb-4">
-        <h4 className="text-sm font-bold uppercase tracking-wider text-white">
-          {system.shortName} Scale
-        </h4>
-        <p className="text-xs text-slate-400 mt-0.5">
-          {system.subtitle}
-        </p>
+    <div className="lg:col-span-1 rounded-2xl bg-[#131b2e] p-6 shadow-xl sticky top-6 border border-white/[0.04]">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <h4 className="text-sm font-bold uppercase tracking-wider text-white">
+            Grading Scale
+          </h4>
+          {system.isCustom && (
+            <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-[10px] font-semibold text-blue-300 border border-blue-500/25">
+              Custom
+            </span>
+          )}
+        </div>
+
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label="Edit grading scale"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/[0.09] hover:text-white transition-colors border border-white/[0.06]"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-blue-400" />
+            <span>Edit</span>
+          </button>
+        )}
       </div>
 
       <div className="space-y-2.5">

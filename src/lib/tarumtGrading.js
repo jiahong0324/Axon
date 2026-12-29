@@ -7,9 +7,17 @@ export {
   GRADING_SYSTEMS,
   GRADING_SYSTEM_LIST,
   GRADING_SYSTEM_STORAGE_KEY,
+  CUSTOM_GRADES_STORAGE_KEY,
   getActiveGradingSystemId,
   setActiveGradingSystemId,
-  getGradingSystem
+  getCustomGrades,
+  setCustomGrades,
+  getActiveGradingSystem,
+  getGradingSystem,
+  normalizeCustomGrades,
+  serializeCustomGrades,
+  parseCustomGrades,
+  gradesMatchPreset
 } from './gradingSystems'
 
 export function getGradePoint(gradeStr, systemId) {

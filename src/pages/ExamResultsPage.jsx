@@ -8,12 +8,10 @@ import { useLanguage } from '../components/LanguageProvider'
 import Modal from '../components/Modal'
 const ImageUploadAnalyzer = lazy(() => import('../components/ImageUploadAnalyzer'))
 import GradingScaleCard from '../components/results/GradingScaleCard'
+import GradingScaleModal from '../components/results/GradingScaleModal'
 import SemesterCard from '../components/results/SemesterCard'
 import {
-  GRADING_SYSTEM_LIST,
-  getActiveGradingSystemId,
-  setActiveGradingSystemId,
-  getGradingSystem,
+  getActiveGradingSystem,
   getGradeFromMark,
   calculateSemesterGPA,
   calculateOverallCGPA,
@@ -97,15 +95,26 @@ export default function ExamResultsPage() {
   // Course Calculator State with synchronous local hydration
   const [courseCalcRows, setCourseCalcRows] = useState(getInitialCourseCalcRows)
   const [courseCalcResult, setCourseCalcResult] = useState(null)
-  const [gradingSystemId, setGradingSystemId] = useState(() => getActiveGradingSystemId())
-  const activeGradingSystem = getGradingSystem(gradingSystemId)
+  const [activeGradingSystem, setActiveGradingSystem] = useState(() => getActiveGradingSystem())
+  const [showGradingModal, setShowGradingModal] = useState(false)
   const activeGrades = activeGradingSystem.grades
 
-  function handleChangeGradingSystem(nextId) {
-    const resolved = setActiveGradingSystemId(nextId)
-    setGradingSystemId(resolved)
+  useEffect(() => {
+    const syncGradingScale = () => {
+      setActiveGradingSystem(getActiveGradingSystem())
+    }
+    window.addEventListener('grading-scale-changed', syncGradingScale)
+    window.addEventListener('preferences-synced', syncGradingScale)
+    return () => {
+      window.removeEventListener('grading-scale-changed', syncGradingScale)
+      window.removeEventListener('preferences-synced', syncGradingScale)
+    }
+  }, [])
+
+  function handleGradingScaleSaved(nextSystem) {
+    setActiveGradingSystem(nextSystem || getActiveGradingSystem())
     setCourseCalcResult(null)
-    showToast(`Switched grading scale to ${getGradingSystem(resolved).shortName}`, 'info')
+    showToast('Grading scale updated', 'success')
   }
 
   const syncTimerRef = useRef(null)
@@ -840,7 +849,7 @@ export default function ExamResultsPage() {
     })
 
     const finalMark = Number(totalEarned.toFixed(2))
-    const gradeObj = getGradeFromMark(finalMark, gradingSystemId)
+    const gradeObj = getGradeFromMark(finalMark, activeGradingSystem)
 
     setCourseCalcResult({
       totalEarned: finalMark,
@@ -850,15 +859,15 @@ export default function ExamResultsPage() {
     })
   }
 
-  const overall = calculateOverallCGPA(semesters, gradingSystemId)
-  const standing = getAcademicStanding(overall.cgpa, overall.overallCredits, gradingSystemId)
+  const overall = calculateOverallCGPA(semesters, activeGradingSystem)
+  const standing = getAcademicStanding(overall.cgpa, overall.overallCredits, activeGradingSystem)
   const calcGPA = calculateSemesterGPA(
     calcRows
       .filter(r => r.credits !== '' && r.grade !== '')
       .map(r => ({ credit_hours: Number(r.credits), grade: r.grade })),
-    gradingSystemId
+    activeGradingSystem
   )
-  const calcStanding = getAcademicStanding(calcGPA.gpa, calcGPA.totalCredits, gradingSystemId)
+  const calcStanding = getAcademicStanding(calcGPA.gpa, calcGPA.totalCredits, activeGradingSystem)
 
   return (
     <>
@@ -902,35 +911,16 @@ export default function ExamResultsPage() {
           )}
         </div>
 
-        {/* Overall CGPA Banner + Grading System Picker */}
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="rounded-2xl bg-[#131b2e] px-3.5 py-2.5 shadow-md border border-white/5">
-            <label className="block">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Grading Scale</span>
-              <select
-                value={gradingSystemId}
-                onChange={e => handleChangeGradingSystem(e.target.value)}
-                aria-label="University grading scale"
-                className="mt-1 bg-transparent text-xs font-bold text-white outline-none cursor-pointer"
-              >
-                {GRADING_SYSTEM_LIST.map(sys => (
-                  <option key={sys.id} value={sys.id} className="bg-slate-900 text-white">
-                    {sys.shortName}
-                  </option>
-                ))}
-              </select>
-            </label>
+        {/* Overall CGPA Banner */}
+        <div className="flex items-center gap-4 rounded-2xl bg-[#131b2e] px-5 py-3 shadow-md border border-white/5 shrink-0">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-500/15">
+            <Award className="h-6 w-6 text-blue-400" />
           </div>
-          <div className="flex items-center gap-4 rounded-2xl bg-[#131b2e] px-5 py-3 shadow-md border border-white/5 shrink-0">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-500/15">
-              <Award className="h-6 w-6 text-blue-400" />
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">{t('results.overallCgpa')}</p>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-3xl font-extrabold text-white tracking-tight">{overall.cgpa}</span>
-                <span className="text-xs font-semibold text-slate-400">({overall.overallCredits} {t('results.credits')})</span>
-              </div>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">{t('results.overallCgpa')}</p>
+            <div className="flex items-baseline gap-2 mt-0.5">
+              <span className="text-3xl font-extrabold text-white tracking-tight">{overall.cgpa}</span>
+              <span className="text-xs font-semibold text-slate-400">({overall.overallCredits} {t('results.credits')})</span>
             </div>
           </div>
         </div>
@@ -1051,7 +1041,7 @@ export default function ExamResultsPage() {
               </div>
             ) : (
               semesters.map(sem => {
-                const semStat = calculateSemesterGPA(sem.courses, gradingSystemId)
+                const semStat = calculateSemesterGPA(sem.courses, activeGradingSystem)
                 return (
                   <SemesterCard
                     key={sem.id}
@@ -1240,8 +1230,11 @@ export default function ExamResultsPage() {
               )}
             </div>
 
-            {/* Right 1 Col: Active University Grading Scale Card */}
-            <GradingScaleCard system={activeGradingSystem} />
+            {/* Right 1 Col: Grading Scale Card */}
+            <GradingScaleCard
+              system={activeGradingSystem}
+              onEdit={() => setShowGradingModal(true)}
+            />
           </div>
         )}
 
@@ -1456,8 +1449,12 @@ export default function ExamResultsPage() {
               )}
             </div>
 
-            {/* Right 1 Col: Active University Grading Scale Card */}
-            <GradingScaleCard system={activeGradingSystem} highlightGrade={courseCalcResult?.gradeObj?.grade || ''} />
+            {/* Right 1 Col: Grading Scale Card */}
+            <GradingScaleCard
+              system={activeGradingSystem}
+              highlightGrade={courseCalcResult?.gradeObj?.grade || ''}
+              onEdit={() => setShowGradingModal(true)}
+            />
           </div>
         )}
       </div>
@@ -1500,6 +1497,13 @@ export default function ExamResultsPage() {
           />
         </Suspense>
       </Modal>
+
+      {/* Modal: Customize Grading Scale */}
+      <GradingScaleModal
+        isOpen={showGradingModal}
+        onClose={() => setShowGradingModal(false)}
+        onSaved={handleGradingScaleSaved}
+      />
 
       {ConfirmDialog}
     </main>
