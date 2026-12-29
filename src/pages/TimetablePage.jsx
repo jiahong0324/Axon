@@ -1,4 +1,4 @@
-import { ArrowRight, Calendar, Check, CheckSquare, ChevronDown, Clock, CopyCheck, Download, GraduationCap, GripVertical, LayoutGrid, MapPin, MoreHorizontal, Plus, Share2, ShieldCheck, Sparkles, Square, Trash2, User } from 'lucide-react'
+import { ArrowRight, Calendar, Check, CheckSquare, ChevronDown, Clock, CopyCheck, GraduationCap, GripVertical, LayoutGrid, MapPin, MoreHorizontal, Plus, Share2, ShieldCheck, Sparkles, Square, Trash2, User } from 'lucide-react'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Reorder } from 'framer-motion'
@@ -6,7 +6,6 @@ import ClassTypeBadge from '../components/ClassTypeBadge'
 import { useConfirmDialog } from '../components/ConfirmModal'
 import EmptyState from '../components/EmptyState'
 import Modal from '../components/Modal'
-import { buildTimetableIcs, downloadIcsFile } from '../lib/icsExport'
 import { DesktopTimelineView, DesktopClassTile, MobileClassTile } from '../components/timetable/TimetableViews'
 
 const ImageUploadAnalyzer = lazy(() => import('../components/ImageUploadAnalyzer'))
@@ -1655,23 +1654,6 @@ export default function TimetablePage() {
                                 </button>
                               )}
                               <div className="h-px bg-white/5 my-1" />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setShowMoreMenu(false)
-                                  const ics = buildTimetableIcs(classes, {
-                                    calendarName: isLiveProfile ? (semesterName || 'Axon Timetable') : (activeProfile?.name || 'Axon Timetable'),
-                                    semesterStartDate: activeStartDate,
-                                    semesterEndDate: activeEndDate
-                                  })
-                                  downloadIcsFile(ics, 'axon-timetable.ics')
-                                  showToast('Calendar (.ics) downloaded! Import it into Apple or Google Calendar.', 'success')
-                                }}
-                                className="flex items-center gap-2 w-full px-2.5 py-2 text-xs font-medium rounded-xl text-slate-200 hover:bg-white/5 transition-colors"
-                              >
-                                <Download className="h-3.5 w-3.5 text-emerald-400" />
-                                <span>Export Calendar (.ics)</span>
-                              </button>
                               <button
                                 type="button"
                                 onClick={() => { setShowMoreMenu(false); setShareModalOpen(true) }}

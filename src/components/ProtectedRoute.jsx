@@ -14,7 +14,6 @@ import { prefetchRoleRoutes } from '../lib/routePrefetch'
 const ManagerSidebar = lazy(() => import('./ManagerSidebar'))
 const NotificationCenter = lazy(() => import('./NotificationCenter'))
 const CommandPalette = lazy(() => import('./CommandPalette'))
-const FocusTimerModal = lazy(() => import('./FocusTimerModal'))
 
 // In-memory cache across route changes so navigation between pages never re-flashes SplashLoading
 let cachedSession = null
@@ -46,18 +45,7 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
   const [session, setSession] = useState(() => cachedSession)
   const [profile, setProfile] = useState(() => cachedProfile)
   const [loading, setLoading] = useState(() => !initialAuthChecked)
-  const [focusTimerOpen, setFocusTimerOpen] = useState(false)
-  const [focusSubject, setFocusSubject] = useState('')
   const location = useLocation()
-
-  useEffect(() => {
-    const handleOpenFocus = (e) => {
-      setFocusSubject(e?.detail?.subject || '')
-      setFocusTimerOpen(true)
-    }
-    window.addEventListener('axon:open-focus-timer', handleOpenFocus)
-    return () => window.removeEventListener('axon:open-focus-timer', handleOpenFocus)
-  }, [])
 
   useEffect(() => {
     if (!loading) {
@@ -233,13 +221,8 @@ export default function ProtectedRoute({ children, requireRole = 'student' }) {
       <NotificationManager />
       <OfflineBanner />
       <Suspense fallback={null}>
-        <CommandPalette user={session.user} role={role} onOpenFocusTimer={() => setFocusTimerOpen(true)} />
+        <CommandPalette user={session.user} role={role} />
       </Suspense>
-      {role === 'student' && focusTimerOpen && (
-        <Suspense fallback={null}>
-          <FocusTimerModal isOpen={focusTimerOpen} initialSubject={focusSubject} onClose={() => setFocusTimerOpen(false)} />
-        </Suspense>
-      )}
       {role === 'student' && (
         <Suspense fallback={null}>
           <NotificationCenter user={session.user} profile={profile} />

@@ -1,4 +1,4 @@
-import { Award, Bell, BookOpen, Bot, CalendarDays, CheckSquare, Flame, LayoutDashboard, LogOut, MoreHorizontal, Search, Settings, Timer, X, MessageSquare, Globe } from 'lucide-react'
+import { Award, Bell, BookOpen, Bot, CalendarDays, CheckSquare, Flame, LayoutDashboard, LogOut, MoreHorizontal, Search, Settings, X, MessageSquare, Globe } from 'lucide-react'
 import { Suspense, lazy, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -82,14 +82,6 @@ export default function Sidebar({ user }) {
         </nav>
         <div className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 flex flex-col gap-2.5 shrink-0">
           <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('axon:open-focus-timer'))}
-            className="flex min-h-[42px] w-full items-center gap-3 rounded-xl border border-purple-500/25 bg-purple-500/10 px-3.5 py-2 text-sm font-semibold text-purple-300 transition-all duration-200 hover:bg-purple-500/20"
-          >
-            <Timer className="h-4.5 w-4.5 shrink-0" />
-            <span>Focus Timer</span>
-          </button>
-          <button
             onClick={() => setFeedbackOpen(true)}
             className="feedback-button flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-theme-500/25 bg-theme-500/10 px-3.5 py-2.5 text-sm font-semibold text-theme-500 dark:text-theme-400 transition-all duration-200 hover:bg-theme-500/20 hover:shadow-md hover:shadow-theme-500/10"
           >
@@ -157,14 +149,6 @@ export default function Sidebar({ user }) {
               <button onClick={logout} className="flex min-h-[52px] items-center gap-3 rounded-xl px-3 text-red-400 hover:bg-red-500/10">
                 <LogOut className="h-5 w-5 text-red-400" />
                 {t('sidebar.logout')}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMoreOpen(false); window.dispatchEvent(new CustomEvent('axon:open-focus-timer')) }}
-                className="flex min-h-[52px] items-center gap-3 rounded-xl px-3 text-purple-300 hover:bg-white/5 font-medium"
-              >
-                <Timer className="h-5 w-5" />
-                Focus Timer (Pomodoro)
               </button>
               <button onClick={() => { setMoreOpen(false); setFeedbackOpen(true) }} className="flex min-h-[52px] items-center gap-3 rounded-xl px-3 text-theme-500 dark:text-theme-400 hover:bg-slate-100 dark:hover:bg-white/5 font-medium">
                 <MessageSquare className="h-5 w-5" />

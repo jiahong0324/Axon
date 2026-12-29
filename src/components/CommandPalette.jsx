@@ -10,7 +10,6 @@ import {
   LayoutDashboard,
   Search,
   Settings,
-  Timer,
   Users,
   X
 } from 'lucide-react'
@@ -21,15 +20,14 @@ import { readCache } from '../lib/cache'
 
 const STUDENT_COMMANDS = [
   { id: 'nav-home', title: 'Home Dashboard', subtitle: 'Today overview, classes & streak', path: '/home', icon: LayoutDashboard, group: 'Navigate' },
-  { id: 'nav-timetable', title: 'Timetable', subtitle: 'Weekly classes, OCR import & .ics export', path: '/timetable', icon: CalendarDays, group: 'Navigate' },
+  { id: 'nav-timetable', title: 'Timetable', subtitle: 'Weekly classes, OCR import & sharing', path: '/timetable', icon: CalendarDays, group: 'Navigate' },
   { id: 'nav-health', title: 'Health & Nutrition', subtitle: 'Exercise streaks, XP & AI food scanner', path: '/health', icon: Flame, group: 'Navigate' },
   { id: 'nav-assignments', title: 'Assignments', subtitle: 'Deadlines, priorities & status', path: '/assignments', icon: CheckSquare, group: 'Navigate' },
-  { id: 'nav-exams', title: 'Exams', subtitle: 'Exam countdowns, venues & calendar export', path: '/exams', icon: BookOpen, group: 'Navigate' },
+  { id: 'nav-exams', title: 'Exams', subtitle: 'Exam countdowns & venues', path: '/exams', icon: BookOpen, group: 'Navigate' },
   { id: 'nav-results', title: 'Exam Results & CGPA', subtitle: 'Semester GPA, CGPA & mark simulator', path: '/results', icon: Award, group: 'Navigate' },
   { id: 'nav-ai', title: 'AI Study Helper', subtitle: 'Ask Axon, voice input & multi-session chat', path: '/ai-helper', icon: Bot, group: 'Navigate' },
   { id: 'nav-reminders', title: 'Reminders', subtitle: 'Custom alerts & push schedule', path: '/reminders', icon: Bell, group: 'Navigate' },
-  { id: 'nav-settings', title: 'Settings', subtitle: 'Profile, notifications, language & export', path: '/settings', icon: Settings, group: 'Navigate' },
-  { id: 'act-focus', title: 'Start Focus Timer (Pomodoro)', subtitle: '25m / 50m distraction-free study block (+XP)', action: 'focus', icon: Timer, group: 'Quick Actions' }
+  { id: 'nav-settings', title: 'Settings', subtitle: 'Profile, notifications, language & export', path: '/settings', icon: Settings, group: 'Navigate' }
 ]
 
 const MANAGER_COMMANDS = [
@@ -40,7 +38,7 @@ const MANAGER_COMMANDS = [
   { id: 'mgr-settings', title: 'Manager Settings', subtitle: 'Account & system configuration', path: '/manager/settings', icon: Settings, group: 'Manager' }
 ]
 
-export default function CommandPalette({ user, role = 'student', onOpenFocusTimer }) {
+export default function CommandPalette({ user, role = 'student' }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -140,10 +138,6 @@ export default function CommandPalette({ user, role = 'student', onOpenFocusTime
   function runItem(item) {
     if (!item) return
     setOpen(false)
-    if (item.action === 'focus') {
-      onOpenFocusTimer?.()
-      return
-    }
     if (item.path) navigate(item.path)
   }
 
@@ -179,7 +173,7 @@ export default function CommandPalette({ user, role = 'student', onOpenFocusTime
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
-            placeholder="Jump to page, search courses/exams, or start focus timer..."
+            placeholder="Jump to page or search courses, assignments & exams..."
             aria-label="Search commands and workspace items"
             className="w-full bg-transparent text-sm text-white placeholder-slate-400 outline-none"
           />

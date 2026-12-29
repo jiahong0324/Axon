@@ -1,9 +1,8 @@
-import { ArrowRight, Calendar, Clock, Download, MapPin, Users } from 'lucide-react'
+import { ArrowRight, Calendar, Clock, MapPin, Users } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import ClassTypeBadge from '../components/ClassTypeBadge'
 import SEO from '../components/SEO'
-import { buildTimetableIcs, downloadIcsFile } from '../lib/icsExport'
 import { decodeTimetableShare, SHARE_DAYS } from '../lib/timetableShare'
 import { formatTime } from '../lib/utils'
 
@@ -42,13 +41,6 @@ export default function SharedTimetablePage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => downloadIcsFile(buildTimetableIcs(shared.classes, { calendarName: `${shared.name} Timetable` }), `${shared.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-timetable.ics`)}
-              className="btn-secondary text-xs"
-            >
-              <Download className="h-4 w-4" /> Export .ics
-            </button>
             <Link
               to={`/timetable?compare=${encodeURIComponent(rawToken)}`}
               className="btn-primary text-xs"

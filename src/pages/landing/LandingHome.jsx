@@ -25,7 +25,7 @@ const LANDING_COPY = {
     stat3Label: 'Multi-device',
     featuresEyebrow: 'Features',
     featuresTitle: 'Everything students need to stay ahead',
-    featuresDesc: 'Built for real campus routines — from screenshot timetable import and CGPA simulation to AI food scanning and focus blocks.',
+    featuresDesc: 'Built for real campus routines — from screenshot timetable import and CGPA simulation to AI food scanning and exam tracking.',
     howEyebrow: 'How it works',
     howTitle: 'Start simple, then let Axon keep you steady',
     howDesc: 'Quick setup, clear tracking, and fewer forgotten deadlines across every semester.'
@@ -33,7 +33,7 @@ const LANDING_COPY = {
   zh: {
     eyebrow: '一体化 AI 大学生效率平台',
     heroTitle: '你的大学生活，一个平台全搞定。',
-    heroDesc: '支持截图导入课表、好友找共同空档、导出日历、追踪作业与考试、多高校 CGPA 模拟、运动连胜与 AI 拍照识餐，还有流式 AI 学习助手随时待命。',
+    heroDesc: '支持截图导入课表、好友找共同空档、追踪作业与考试、多高校 CGPA 模拟、运动连胜与 AI 拍照识餐，还有流式 AI 学习助手随时待命。',
     ctaDashboard: '进入工作台',
     ctaStart: '立即免费开始',
     ctaWatch: '看 45 秒宣传片',
@@ -43,7 +43,7 @@ const LANDING_COPY = {
     stat3Label: '多端云同步',
     featuresEyebrow: '核心功能',
     featuresTitle: '覆盖大学日常的每一环',
-    featuresDesc: '从截图一键建课表、多高校 GPA 模拟到 AI 识餐打卡与番茄专注计时，告别在五六个 App 间来回切换。',
+    featuresDesc: '从截图一键建课表、多高校 GPA 模拟到 AI 识餐打卡与考试倒计时，告别在五六个 App 间来回切换。',
     howEyebrow: '上手流程',
     howTitle: '三步开启井井有条的新学期',
     howDesc: '极简配置、清晰追踪，让每门课的作业与考试都尽在掌握。'
@@ -61,7 +61,7 @@ const LANDING_COPY = {
     stat3Label: 'Segerak Awan',
     featuresEyebrow: 'Ciri Utama',
     featuresTitle: 'Semua keperluan pelajar untuk kekal teratur',
-    featuresDesc: 'Direka untuk rutin kampus sebenar — daripada import jadual & simulator CGPA hingga pengimbas makanan AI dan pemasa fokus.',
+    featuresDesc: 'Direka untuk rutin kampus sebenar — daripada import jadual & simulator CGPA hingga pengimbas makanan AI dan penjejakan peperiksaan.',
     howEyebrow: 'Cara ia berfungsi',
     howTitle: 'Mula dengan mudah, kekal konsisten setiap semester',
     howDesc: 'Persediaan pantas, penjejakan jelas, dan tiada lagi tarikh akhir yang terlepas.'
@@ -72,7 +72,7 @@ const features = [
   {
     icon: Calendar,
     title: 'Smart Timetable, OCR & Free-Slot Sharing',
-    desc: 'Import schedules from screenshots, export .ics to Apple/Google Calendar, share read-only links, and find common free slots with classmates.',
+    desc: 'Import schedules from screenshots, share read-only links, and find common free slots with classmates.',
     tone: 'bg-theme-100 text-theme-700 dark:bg-theme-500/15 dark:text-theme-300'
   },
   {
@@ -95,8 +95,8 @@ const features = [
   },
   {
     icon: CheckCircle,
-    title: 'Assignments, Exams & Focus Timer',
-    desc: 'Track deadlines, exam venues, and countdowns alongside a built-in Pomodoro focus timer that rewards XP for deep study blocks.',
+    title: 'Assignments & Exams',
+    desc: 'Track deadlines, priorities, exam venues, and countdowns in one organized workspace.',
     tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
   },
   {
