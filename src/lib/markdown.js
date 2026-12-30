@@ -177,7 +177,11 @@ export function markdownToHtml(text = '') {
             <tbody class="divide-y divide-white/[0.06]">
               ${rows.map((row, rIdx) => `
                 <tr class="transition-colors hover:bg-white/[0.05] ${rIdx % 2 === 1 ? 'bg-white/[0.015]' : ''}">
-                  ${headers.map((_, colIdx) => `<td class="px-3 py-3 md:px-4 md:py-3.5 align-top leading-relaxed text-slate-200 break-words">${formatInline(row[colIdx] || '')}</td>`).join('')}
+                  ${headers.map((_, colIdx) => {
+                    const cellRaw = String(row[colIdx] || '').trim()
+                    const shortCell = cellRaw.length > 0 && cellRaw.length <= 12 && !cellRaw.includes('\n')
+                    return `<td class="px-3 py-3 md:px-4 md:py-3.5 align-top leading-relaxed text-slate-200 ${shortCell ? 'whitespace-nowrap' : 'break-words'}">${formatInline(row[colIdx] || '')}</td>`
+                  }).join('')}
                 </tr>
               `).join('')}
             </tbody>

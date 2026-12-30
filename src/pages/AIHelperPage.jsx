@@ -1381,6 +1381,12 @@ export default function AIHelperPage({ role = 'student' }) {
   const activeMenuHasUserMessages = Boolean(
     activeMenuSession?.messages?.some(m => m?.role === 'user' && m?.content && !isWelcomeMessage(m.content))
   )
+  const visibleMessages = useMemo(
+    () => messages.map((msg, msgIndex) => ({ msg, msgIndex })).filter(({ msg }) => !isWelcomeMessage(msg?.content)),
+    [messages]
+  )
+  const isEmptyConversation = visibleMessages.length === 0 && !isActiveSessionStreaming
+  const starterPrompts = quickActions.slice(0, 6)
 
   return (
     <>
@@ -1433,92 +1439,91 @@ export default function AIHelperPage({ role = 'student' }) {
           )}
         </div>
       )}
-      <main className="ai-helper-shell scrollbar-hide flex h-full min-w-0 flex-1 flex-col overflow-hidden pt-safe lg:flex-row lg:gap-5 lg:p-6" style={{ background: 'var(--bg-primary)' }}>
-        <aside className="ai-helper-panel card hidden w-64 shrink-0 lg:flex lg:h-full lg:flex-col lg:overflow-hidden xl:w-72">
-          <div className="mb-3 flex shrink-0 items-center gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+      <main className="ai-helper-shell scrollbar-hide flex h-full min-w-0 flex-1 flex-col overflow-hidden pt-safe lg:flex-row lg:gap-0 lg:p-0">
+        <aside className="ai-rail-panel hidden w-64 shrink-0 border-r lg:flex lg:h-full lg:flex-col lg:overflow-hidden xl:w-[272px]">
+          <div className="flex shrink-0 items-center gap-2 px-3 pb-2.5 pt-3.5">
             <button
               type="button"
-              onClick={() => setSidebarTab('chats')}
-              className={`!min-h-0 !min-w-0 flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
-                sidebarTab === 'chats' ? 'bg-theme-500 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-              }`}
+              onClick={() => {
+                setSidebarTab('chats')
+                createNewSession()
+              }}
+              className="ai-rail-new-btn !min-h-0 !min-w-0 flex h-9 flex-1 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors"
             >
-              {language === 'zh' ? '对话列表' : 'Chats'} ({sessions.length})
+              <MessageSquarePlus className="h-4 w-4 shrink-0 opacity-75" />
+              <span className="truncate">{language === 'zh' ? '新建对话' : 'New Chat'}</span>
             </button>
             <button
               type="button"
-              onClick={() => setSidebarTab('actions')}
-              className={`!min-h-0 !min-w-0 flex-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
-                sidebarTab === 'actions' ? 'bg-theme-500 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+              onClick={() => setSidebarTab(prev => (prev === 'chats' ? 'actions' : 'chats'))}
+              aria-label={sidebarTab === 'chats' ? t('ai.quickActions') : (language === 'zh' ? '返回对话列表' : 'Back to chats')}
+              title={sidebarTab === 'chats' ? t('ai.quickActions') : (language === 'zh' ? '返回对话列表' : 'Back to chats')}
+              className={`ai-rail-icon-btn !min-h-0 !min-w-0 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                sidebarTab === 'actions' ? 'is-active' : ''
               }`}
             >
-              {t('ai.quickActions')}
+              <Sparkles className="h-4 w-4" />
             </button>
           </div>
 
           {sidebarTab === 'chats' ? (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <button
-                type="button"
-                onClick={() => createNewSession()}
-                className="btn-primary !min-h-0 mb-3 w-full shrink-0 justify-center py-2.5 text-xs"
-              >
-                <MessageSquarePlus className="h-4 w-4 shrink-0" />
-                <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
-              </button>
-              <div
-                className="flex-1 overflow-y-auto scrollbar-hide pr-0.5"
-                onScroll={() => sessionMenu && setSessionMenu(null)}
-              >
-                {groupedSessions.map((group, gIdx) => (
-                  <div key={group.key} className={gIdx > 0 ? 'mt-3' : ''}>
-                    <div className="ai-session-group-label px-2.5 pb-1 pt-0.5 text-[11px] font-medium tracking-wide">
-                      {groupLabels[group.key]}
-                    </div>
-                    <div className="space-y-0.5">
-                      {group.sessions.map(sess => (
-                        <SessionListItem
-                          key={sess.id}
-                          sess={sess}
-                          isActive={sess.id === resolvedActiveSessionId}
-                          isStreaming={loading && streamingSessionId === sess.id}
-                          isTitling={titlingSessionIds.has(sess.id)}
-                          isMenuOpen={sessionMenu?.sessionId === sess.id}
-                          isRenaming={renamingSessionId === sess.id}
-                          renameDraft={renameDraft}
-                          renameInputRef={renameInputRef}
-                          language={language}
-                          onSelect={() => setActiveSessionId(sess.id)}
-                          onOpenMenu={(el, e) => openSessionMenu(sess.id, el, e)}
-                          onRenameChange={setRenameDraft}
-                          onRenameCommit={commitRenameSession}
-                          onRenameCancel={cancelRenameSession}
-                        />
-                      ))}
-                    </div>
+            <div
+              className="flex-1 overflow-y-auto scrollbar-hide px-2.5 pb-4 pt-1"
+              onScroll={() => sessionMenu && setSessionMenu(null)}
+            >
+              {groupedSessions.map((group, gIdx) => (
+                <div key={group.key} className={gIdx > 0 ? 'mt-4' : ''}>
+                  <div className="ai-session-group-label px-2.5 pb-1.5 pt-0.5 text-[11px] font-medium tracking-wide">
+                    {groupLabels[group.key]}
                   </div>
-                ))}
-              </div>
+                  <div className="space-y-0.5">
+                    {group.sessions.map(sess => (
+                      <SessionListItem
+                        key={sess.id}
+                        sess={sess}
+                        isActive={sess.id === resolvedActiveSessionId}
+                        isStreaming={loading && streamingSessionId === sess.id}
+                        isTitling={titlingSessionIds.has(sess.id)}
+                        isMenuOpen={sessionMenu?.sessionId === sess.id}
+                        isRenaming={renamingSessionId === sess.id}
+                        renameDraft={renameDraft}
+                        renameInputRef={renameInputRef}
+                        language={language}
+                        onSelect={() => setActiveSessionId(sess.id)}
+                        onOpenMenu={(el, e) => openSessionMenu(sess.id, el, e)}
+                        onRenameChange={setRenameDraft}
+                        onRenameCommit={commitRenameSession}
+                        onRenameCancel={cancelRenameSession}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
-            <div className="flex-1 space-y-2 overflow-y-auto scrollbar-hide pr-0.5">
-              {quickActions.map(action => (
-                <button
-                  key={action.id || action.tKey || action.desktop}
-                  type="button"
-                  className="ai-action-button btn-ghost !min-h-0 w-full justify-start px-3 py-2.5 text-left text-xs font-medium"
-                  onClick={() => fillPrompt(getActionPrompt(action))}
-                >
-                  <action.icon className="h-4 w-4 shrink-0 text-theme-300" />
-                  <span className="truncate">{getActionDesktopLabel(action)}</span>
-                </button>
-              ))}
+            <div className="flex min-h-0 flex-1 flex-col px-2.5 pb-4 pt-1">
+              <div className="ai-session-group-label px-2.5 pb-2 pt-0.5 text-[11px] font-medium tracking-wide">
+                {t('ai.quickActions')}
+              </div>
+              <div className="flex-1 space-y-1 overflow-y-auto scrollbar-hide">
+                {quickActions.map(action => (
+                  <button
+                    key={action.id || action.tKey || action.desktop}
+                    type="button"
+                    className="ai-action-button !min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-2 text-left text-[13px] font-normal transition-colors"
+                    onClick={() => fillPrompt(getActionPrompt(action))}
+                  >
+                    <action.icon className="h-4 w-4 shrink-0 opacity-70" />
+                    <span className="truncate">{getActionDesktopLabel(action)}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </aside>
 
         <section
-          className={`ai-chatbox relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:card lg:p-0 ${isDragging ? 'ring-2 ring-theme-400/80' : ''}`}
+          className={`ai-chatbox relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${isDragging ? 'ring-2 ring-inset ring-theme-400/70' : ''}`}
           onPaste={handlePaste}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
@@ -1535,15 +1540,16 @@ export default function AIHelperPage({ role = 'student' }) {
             </div>
           )}
 
-          <header className="ai-chat-header flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3 md:px-5 md:py-3.5" style={{ borderColor: 'var(--border)' }}>
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-theme-500 to-purple-600 text-white shadow-lg shadow-theme-500/20">
-                <Bot className="h-5 w-5" />
+          <header className="ai-chat-header flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <div className="ai-avatar grid h-8 w-8 shrink-0 place-items-center rounded-xl lg:hidden">
+                <Bot className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex min-w-0 items-center gap-2">
                   <h1
-                    className="min-w-0 truncate font-heading text-[15px] font-bold leading-snug md:text-base"
+                    className="min-w-0 truncate font-heading text-[15px] font-semibold leading-snug"
+                    style={{ color: 'var(--text-primary)' }}
                     title={primaryHeaderTitle}
                   >
                     {primaryHeaderTitle}
@@ -1551,17 +1557,15 @@ export default function AIHelperPage({ role = 'student' }) {
                   {isActiveSessionTitling && (
                     <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-theme-400" />
                   )}
-                </div>
-                <div className="flex min-w-0 items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                   {activeSession?.subject && (
-                    <span className="max-w-[140px] shrink-0 rounded-md bg-theme-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-theme-400">
+                    <span className="max-w-[140px] shrink-0 rounded-md bg-theme-500/15 px-1.5 py-0.5 text-[11px] font-medium text-theme-400">
                       <span className="block truncate">{activeSession.subject}</span>
                     </span>
                   )}
-                  <p className="min-w-0 truncate">
-                    {hasCustomSessionTitle ? headerTitle : headerSubtitle}
-                  </p>
                 </div>
+                <p className="truncate text-[11px] lg:hidden" style={{ color: 'var(--text-muted)' }}>
+                  {hasCustomSessionTitle ? headerTitle : headerSubtitle}
+                </p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
@@ -1577,23 +1581,25 @@ export default function AIHelperPage({ role = 'student' }) {
               </button>
               <button
                 type="button"
-                className="!min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm text-theme-400 transition-colors hover:bg-theme-500/15 lg:h-9 lg:w-9"
+                className="lg:hidden !min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm text-theme-400 transition-colors hover:bg-theme-500/15"
                 onClick={() => createNewSession()}
                 aria-label="New chat"
                 title={language === 'zh' ? '新建对话' : 'New chat'}
               >
-                <MessageSquarePlus className="h-[18px] w-[18px] lg:h-4 lg:w-4" />
+                <MessageSquarePlus className="h-[18px] w-[18px]" />
               </button>
-              <button
-                type="button"
-                className="ai-clear-button !min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10 lg:h-9 lg:w-9"
-                style={{ color: 'var(--text-muted)' }}
-                onClick={clearChatHistory}
-                aria-label="Clear chat"
-                title={t('ai.clearChat') || 'Clear chat history'}
-              >
-                <Trash2 className="h-[18px] w-[18px] lg:h-4 lg:w-4" />
-              </button>
+              {!isEmptyConversation && (
+                <button
+                  type="button"
+                  className="ai-clear-button !min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10 lg:h-8 lg:w-8 lg:rounded-lg"
+                  style={{ color: 'var(--text-muted)' }}
+                  onClick={clearChatHistory}
+                  aria-label="Clear chat"
+                  title={t('ai.clearChat') || 'Clear chat history'}
+                >
+                  <Trash2 className="h-[18px] w-[18px] lg:h-4 lg:w-4" />
+                </button>
+              )}
             </div>
           </header>
 
@@ -1665,32 +1671,72 @@ export default function AIHelperPage({ role = 'student' }) {
             </div>
           )}
 
-          <div
-            ref={messageListRef}
-            className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-3 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3.5 md:px-5 md:py-5"
-          >
-            <div className="flex-1" />
-            {isActiveSessionStreaming && (streamingContent ? <StreamingMessage content={streamingContent} /> : <TypingIndicator />)}
-            {[...messages].reverse().map((msg, i) => {
-              const msgIndex = messages.length - 1 - i
-              const undoBusy = busyActionKeys.has(`${resolvedActiveSessionId}:${msgIndex}:undo`)
-              return (
-                <Message
-                  key={msg.id || `${resolvedActiveSessionId}-msg-${msgIndex}`}
-                  msg={msg}
-                  isManager={isManager}
-                  undoBusy={undoBusy}
-                  isPendingBusy={pIdx => busyActionKeys.has(`${resolvedActiveSessionId}:${msgIndex}:confirm:${pIdx}`)}
-                  onConfirmPending={pIdx => handleConfirmPendingAction(resolvedActiveSessionId, msgIndex, pIdx)}
-                  onDismissPending={pIdx => handleDismissPendingAction(resolvedActiveSessionId, msgIndex, pIdx)}
-                  onUndo={() => handleUndoExecutedActions(resolvedActiveSessionId, msgIndex)}
-                  onNavigate={path => navigate(path)}
-                />
-              )
-            })}
-          </div>
+          {isEmptyConversation ? (
+            <div
+              ref={messageListRef}
+              className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-8"
+            >
+              <div className="mx-auto flex w-full max-w-[680px] flex-col items-center text-center">
+                <div className="ai-avatar mb-4 grid h-11 w-11 place-items-center rounded-2xl">
+                  <Bot className="h-5 w-5" />
+                </div>
+                <h2 className="font-heading text-xl font-semibold tracking-tight md:text-2xl" style={{ color: 'var(--text-primary)' }}>
+                  {isManager
+                    ? (language === 'zh' ? 'Axon 管理端 AI 助手' : 'Axon Manager AI')
+                    : (language === 'zh' ? '今天想聊点什么？' : 'How can I help with your studies?')}
+                </h2>
+                <p className="mt-1.5 max-w-md text-[13px] leading-relaxed md:text-sm" style={{ color: 'var(--text-muted)' }}>
+                  {isManager
+                    ? (language === 'zh' ? '已接入学生档案、打卡、反馈与学情数据，随时向我查询。' : 'Connected to student records, check-ins, feedback tickets, and reports.')
+                    : (language === 'zh' ? '已同步你的课表、考试、作业与 CGPA，直接提问或让我帮你记录事项。' : 'Connected to your timetable, exams, assignments & CGPA — ask anything or manage your schedule.')}
+                </p>
+                <div className="mt-6 hidden w-full flex-wrap items-center justify-center gap-2 lg:flex">
+                  {starterPrompts.map(action => (
+                    <button
+                      key={action.id || action.tKey || action.desktop}
+                      type="button"
+                      onClick={() => fillPrompt(getActionPrompt(action))}
+                      className="ai-prompt-card !min-h-0 !min-w-0 inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors"
+                    >
+                      <action.icon className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                      <span>{getActionDesktopLabel(action)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              ref={messageListRef}
+              className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-5 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-5 md:gap-6 md:px-6 md:py-6"
+            >
+              <div className="flex-1" />
+              {isActiveSessionStreaming && (
+                <div className="mx-auto w-full max-w-[780px]">
+                  {streamingContent ? <StreamingMessage content={streamingContent} /> : <TypingIndicator />}
+                </div>
+              )}
+              {[...visibleMessages].reverse().map(({ msg, msgIndex }) => {
+                const undoBusy = busyActionKeys.has(`${resolvedActiveSessionId}:${msgIndex}:undo`)
+                return (
+                  <div key={msg.id || `${resolvedActiveSessionId}-msg-${msgIndex}`} className="mx-auto w-full max-w-[780px]">
+                    <Message
+                      msg={msg}
+                      isManager={isManager}
+                      undoBusy={undoBusy}
+                      isPendingBusy={pIdx => busyActionKeys.has(`${resolvedActiveSessionId}:${msgIndex}:confirm:${pIdx}`)}
+                      onConfirmPending={pIdx => handleConfirmPendingAction(resolvedActiveSessionId, msgIndex, pIdx)}
+                      onDismissPending={pIdx => handleDismissPendingAction(resolvedActiveSessionId, msgIndex, pIdx)}
+                      onUndo={() => handleUndoExecutedActions(resolvedActiveSessionId, msgIndex)}
+                      onNavigate={path => navigate(path)}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          )}
 
-          <div className="ai-composer-wrap shrink-0 border-t backdrop-blur-xl lg:border-0" style={{ borderColor: 'var(--border)' }}>
+          <div className="ai-composer-wrap shrink-0 border-t lg:border-0" style={{ borderColor: 'var(--border)' }}>
             {!focused && (
               <div className="ai-chip-rail scrollbar-hide overflow-x-auto px-4 pb-2 pt-3 lg:hidden">
                 <div className="flex w-max gap-2">
@@ -1710,8 +1756,8 @@ export default function AIHelperPage({ role = 'student' }) {
               </div>
             )}
 
-            <div className={`ai-composer transition-all duration-200 ease-out px-4 md:p-3 ${
-              focused ? 'pb-[calc(10px+env(safe-area-inset-bottom))] pt-1' : 'pb-[calc(82px+env(safe-area-inset-bottom))] pt-1 md:pb-3'
+            <div className={`ai-composer mx-auto w-full max-w-[780px] transition-all duration-200 ease-out px-4 lg:px-6 ${
+              focused ? 'pb-[calc(10px+env(safe-area-inset-bottom))] pt-1.5 lg:pb-4 lg:pt-2' : 'pb-[calc(82px+env(safe-area-inset-bottom))] pt-1.5 md:pb-4 lg:pb-4 lg:pt-2'
             }`}>
               {selectedImage && (
                 <div className="relative mb-2 h-16 w-16 overflow-hidden rounded-lg border border-white/20 shadow-md">
@@ -1819,17 +1865,20 @@ export default function AIHelperPage({ role = 'student' }) {
                 ) : (
                   <button
                     type="button"
-                    className="ai-send-button !min-h-0 !min-w-0 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white transition-all disabled:opacity-40"
+                    className="ai-send-button !min-h-0 !min-w-0 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white transition-all disabled:opacity-35"
                     disabled={loading || (!input.trim() && !selectedImage)}
                     onClick={sendMessage}
                     onPointerDown={e => e.preventDefault()}
                     onMouseDown={e => e.preventDefault()}
                     aria-label={t('ai.sendMessage') || 'Send message'}
                   >
-                    <ArrowUp className="h-5 w-5" />
+                    <ArrowUp className="h-4 w-4" />
                   </button>
                 )}
               </div>
+              <p className="mt-2 hidden text-center text-[11px] lg:block" style={{ color: 'var(--text-muted)', opacity: 0.72 }}>
+                {language === 'zh' ? 'Enter 发送 · Shift + Enter 换行 · 支持粘贴或拖拽图片' : 'Enter to send · Shift + Enter for new line · Paste or drop images'}
+              </p>
             </div>
           </div>
         </section>
@@ -1866,18 +1915,18 @@ function Message({ msg, isManager, undoBusy, isPendingBusy, onConfirmPending, on
 
   return isUser ? (
     <div className={`${animClass} flex w-full min-w-0 justify-end`}>
-      <div className="ai-user-bubble flex max-w-[86%] min-w-0 flex-col items-end break-words rounded-2xl rounded-br-md px-3.5 py-2.5 text-sm leading-relaxed text-white md:max-w-[72%] md:px-4 md:py-3">
+      <div className="ai-user-bubble flex max-w-[85%] min-w-0 flex-col items-end break-words rounded-2xl rounded-br-md px-4 py-2.5 text-[14.5px] leading-relaxed md:max-w-[72%]">
         {msg.image && <img src={msg.image} alt="Student uploaded study notes or diagram" className="mb-2 max-h-64 rounded-xl object-contain" />}
         {msg.content && <span className="break-words whitespace-pre-wrap">{msg.content}</span>}
       </div>
     </div>
   ) : (
-    <div className={`${animClass} flex w-full min-w-0 items-start gap-2 md:gap-2.5`}>
-      <div className="ai-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8">
-        <Bot className="h-3.5 w-3.5 md:h-4 md:w-4" />
+    <div className={`${animClass} flex w-full min-w-0 items-start gap-3`}>
+      <div className="ai-avatar mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
+        <Bot className="h-3.5 w-3.5" />
       </div>
-      <div className={`ai-assistant-bubble min-w-0 max-w-[calc(100%-2.25rem)] overflow-hidden break-words rounded-2xl rounded-bl-md px-3.5 py-3 text-sm leading-relaxed md:max-w-[88%] md:px-5 md:py-4 ${
-        msg.isError ? '!border-amber-500/30 !bg-amber-500/10' : ''
+      <div className={`ai-assistant-bubble min-w-0 flex-1 overflow-hidden break-words text-[14.5px] leading-[1.72] md:text-[15px] ${
+        msg.isError ? 'rounded-xl !border !border-amber-500/30 !bg-amber-500/10 px-4 py-3' : 'pt-0.5'
       }`}>
         {isWelcomeMessage(msg.content) ? <WelcomeContent content={msg.content} /> : <SafeMarkdown content={msg.content} />}
 
@@ -1981,18 +2030,18 @@ function WelcomeContent({ content }) {
 function StreamingMessage({ content = '' }) {
   const cleanLive = stripStreamingActionTags(content)
   return (
-    <div className="flex w-full min-w-0 items-start gap-2 md:gap-2.5">
-      <div className="ai-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8">
-        <Bot className="h-3.5 w-3.5 md:h-4 md:w-4" />
+    <div className="flex w-full min-w-0 items-start gap-3">
+      <div className="ai-avatar mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
+        <Bot className="h-3.5 w-3.5" />
       </div>
-      <div className="ai-assistant-bubble min-w-0 max-w-[calc(100%-2.25rem)] overflow-hidden break-words rounded-2xl rounded-bl-md px-3.5 py-3 text-sm leading-relaxed md:max-w-[88%] md:px-5 md:py-4">
+      <div className="ai-assistant-bubble min-w-0 flex-1 overflow-hidden break-words pt-0.5 text-[14.5px] leading-[1.72] md:text-[15px]">
         {cleanLive ? (
           <SafeMarkdown content={cleanLive} />
         ) : (
-          <div className="flex items-center gap-1.5 py-1">
-            <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
-            <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
-            <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
+          <div className="flex items-center gap-1.5 py-2">
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
           </div>
         )}
         <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-theme-400 align-middle" />
@@ -2003,12 +2052,12 @@ function StreamingMessage({ content = '' }) {
 
 function TypingIndicator() {
   return (
-    <div className="ai-message flex items-start gap-2.5">
-      <div className="ai-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-full"><Bot className="h-4 w-4" /></div>
-      <div className="ai-assistant-bubble flex w-fit items-center gap-1.5 rounded-2xl rounded-bl-md px-4 py-4">
-        <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
-        <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
-        <span className="typing-dot h-2 w-2 rounded-full bg-purple-400" />
+    <div className="ai-message flex items-start gap-3">
+      <div className="ai-avatar mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full"><Bot className="h-3.5 w-3.5" /></div>
+      <div className="flex w-fit items-center gap-1.5 py-2.5">
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
       </div>
     </div>
   )
