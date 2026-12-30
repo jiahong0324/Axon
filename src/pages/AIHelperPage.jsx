@@ -1923,8 +1923,14 @@ export default function AIHelperPage({ role = 'student' }) {
                   </button>
                 )}
               </div>
-              <p className="mt-2 hidden text-center text-[11px] lg:block" style={{ color: 'var(--text-muted)', opacity: 0.72 }}>
-                {language === 'zh' ? 'Enter 发送 · Shift + Enter 换行 · 支持粘贴或拖拽图片' : 'Enter to send · Shift + Enter for new line · Paste or drop images'}
+              <p className="mt-2 hidden text-center text-[11px] lg:block" style={{ color: 'var(--text-muted)', opacity: 0.78 }}>
+                {isManager
+                  ? (language === 'zh'
+                    ? 'Axon 管理端 AI 已接入学生档案、打卡、反馈与学情数据'
+                    : 'Axon Manager AI is connected to student records, check-ins, feedback & reports')
+                  : (language === 'zh'
+                    ? 'Axon AI 已同步你的课表、考试、作业与学习记录，懂你的全部日程'
+                    : 'Axon AI knows your timetable, exams, assignments & study progress')}
               </p>
             </div>
           </div>
