@@ -511,20 +511,18 @@ input, select, textarea { font-size: 16px; }
 
 .ai-action-button,
 .ai-action-chip,
-.ai-prompt-card,
-.ai-context-tile {
+.ai-prompt-card {
   color: #cbd5e1;
-  background: rgba(30, 41, 59, 0.52);
-  border-color: rgba(148, 163, 184, 0.14);
+  background: rgba(30, 41, 59, 0.62);
+  border-color: rgba(148, 163, 184, 0.16);
 }
 
 .ai-action-button:hover,
 .ai-action-chip:hover,
-.ai-prompt-card:hover,
-.ai-context-tile:hover {
+.ai-prompt-card:hover {
   color: #ffffff;
-  background: rgb(var(--color-theme-500) / 0.14);
-  border-color: rgb(var(--color-theme-400) / 0.34);
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(96, 165, 250, 0.36);
 }
 
 .ai-composer {
@@ -824,8 +822,7 @@ input, select, textarea { font-size: 16px; }
 
 [data-theme='light'] .ai-action-button,
 [data-theme='light'] .ai-action-chip,
-[data-theme='light'] .ai-prompt-card,
-[data-theme='light'] .ai-context-tile {
+[data-theme='light'] .ai-prompt-card {
   color: #334155;
   background: #ffffff;
   border-color: #e2e8f0;
@@ -833,8 +830,7 @@ input, select, textarea { font-size: 16px; }
 
 [data-theme='light'] .ai-action-button:hover,
 [data-theme='light'] .ai-action-chip:hover,
-[data-theme='light'] .ai-prompt-card:hover,
-[data-theme='light'] .ai-context-tile:hover {
+[data-theme='light'] .ai-prompt-card:hover {
   color: #0f172a;
   background: #f8fafc;
   border-color: #cbd5e1;
