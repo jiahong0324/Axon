@@ -1755,18 +1755,18 @@ export default function AIHelperPage({ role = 'student' }) {
           ) : (
             <div
               ref={messageListRef}
-              className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-5 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-5 md:gap-6 md:px-6 md:py-6"
+              className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-5 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-5 md:gap-6 md:px-7 md:py-6 lg:px-10"
             >
               <div className="flex-1" />
               {isActiveSessionStreaming && (
-                <div className="mx-auto w-full max-w-[780px]">
+                <div className="mx-auto w-full max-w-[1080px]">
                   {streamingContent ? <StreamingMessage content={streamingContent} /> : <TypingIndicator />}
                 </div>
               )}
               {[...visibleMessages].reverse().map(({ msg, msgIndex }) => {
                 const undoBusy = busyActionKeys.has(`${resolvedActiveSessionId}:${msgIndex}:undo`)
                 return (
-                  <div key={msg.id || `${resolvedActiveSessionId}-msg-${msgIndex}`} className="mx-auto w-full max-w-[780px]">
+                  <div key={msg.id || `${resolvedActiveSessionId}-msg-${msgIndex}`} className="mx-auto w-full max-w-[1080px]">
                     <Message
                       msg={msg}
                       isManager={isManager}
@@ -1803,7 +1803,7 @@ export default function AIHelperPage({ role = 'student' }) {
               </div>
             )}
 
-            <div className={`ai-composer mx-auto w-full max-w-[780px] transition-all duration-200 ease-out px-4 lg:px-6 ${
+            <div className={`ai-composer mx-auto w-full max-w-[1080px] transition-all duration-200 ease-out px-4 md:px-7 lg:px-10 ${
               focused ? 'pb-[calc(10px+env(safe-area-inset-bottom))] pt-1.5 lg:pb-4 lg:pt-2' : 'pb-[calc(82px+env(safe-area-inset-bottom))] pt-1.5 md:pb-4 lg:pb-4 lg:pt-2'
             }`}>
               {selectedImage && (
@@ -2064,7 +2064,7 @@ function Message({ msg, isManager, undoBusy, isPendingBusy, onConfirmPending, on
       <div className="ai-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8">
         <Bot className="h-3.5 w-3.5 md:h-4 md:w-4" />
       </div>
-      <div className={`ai-assistant-bubble min-w-0 max-w-[calc(100%-2.5rem)] overflow-hidden break-words rounded-2xl rounded-bl-md px-4 py-3 text-sm leading-relaxed md:max-w-[90%] md:px-5 md:py-4 ${
+      <div className={`ai-assistant-bubble min-w-0 max-w-[calc(100%-2.5rem)] overflow-hidden break-words rounded-2xl rounded-bl-md px-4 py-3 text-sm leading-relaxed md:max-w-[82%] md:px-5 md:py-4 ${
         msg.isError ? '!border-amber-500/30 !bg-amber-500/10' : ''
       }`}>
         {isWelcomeMessage(msg.content) ? <WelcomeContent content={msg.content} /> : <SafeMarkdown content={msg.content} />}
@@ -2173,7 +2173,7 @@ function StreamingMessage({ content = '' }) {
       <div className="ai-avatar flex h-7 w-7 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8">
         <Bot className="h-3.5 w-3.5 md:h-4 md:w-4" />
       </div>
-      <div className="ai-assistant-bubble min-w-0 max-w-[calc(100%-2.5rem)] overflow-hidden break-words rounded-2xl rounded-bl-md px-4 py-3 text-sm leading-relaxed md:max-w-[90%] md:px-5 md:py-4">
+      <div className="ai-assistant-bubble min-w-0 max-w-[calc(100%-2.5rem)] overflow-hidden break-words rounded-2xl rounded-bl-md px-4 py-3 text-sm leading-relaxed md:max-w-[82%] md:px-5 md:py-4">
         {cleanLive ? (
           <SafeMarkdown content={cleanLive} />
         ) : (
