@@ -1510,10 +1510,10 @@ export default function AIHelperPage({ role = 'student' }) {
                   <button
                     key={action.id || action.tKey || action.desktop}
                     type="button"
-                    className="ai-action-button !min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-2 text-left text-[13px] font-normal transition-colors"
+                    className="ai-action-button !min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-[13px] font-medium transition-colors"
                     onClick={() => fillPrompt(getActionPrompt(action))}
                   >
-                    <action.icon className="h-4 w-4 shrink-0 opacity-70" />
+                    <action.icon className="h-4 w-4 shrink-0 text-theme-400" />
                     <span className="truncate">{getActionDesktopLabel(action)}</span>
                   </button>
                 ))}
@@ -1542,7 +1542,7 @@ export default function AIHelperPage({ role = 'student' }) {
 
           <header className="ai-chat-header flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <div className="ai-avatar grid h-8 w-8 shrink-0 place-items-center rounded-xl lg:hidden">
+              <div className="ai-avatar grid h-8 w-8 shrink-0 place-items-center rounded-xl">
                 <Bot className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
@@ -1698,7 +1698,7 @@ export default function AIHelperPage({ role = 'student' }) {
                       onClick={() => fillPrompt(getActionPrompt(action))}
                       className="ai-prompt-card !min-h-0 !min-w-0 inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors"
                     >
-                      <action.icon className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                      <action.icon className="h-3.5 w-3.5 shrink-0 text-theme-400" />
                       <span>{getActionDesktopLabel(action)}</span>
                     </button>
                   ))}
@@ -2039,9 +2039,9 @@ function StreamingMessage({ content = '' }) {
           <SafeMarkdown content={cleanLive} />
         ) : (
           <div className="flex items-center gap-1.5 py-2">
-            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
-            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
-            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-theme-400" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-theme-400" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-theme-400" />
           </div>
         )}
         <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-sm bg-theme-400 align-middle" />
@@ -2055,9 +2055,9 @@ function TypingIndicator() {
     <div className="ai-message flex items-start gap-3">
       <div className="ai-avatar mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full"><Bot className="h-3.5 w-3.5" /></div>
       <div className="flex w-fit items-center gap-1.5 py-2.5">
-        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
-        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
-        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-slate-400" />
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-theme-400" />
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-theme-400" />
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-theme-400" />
       </div>
     </div>
   )
