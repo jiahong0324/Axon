@@ -342,9 +342,12 @@ input, select, textarea { font-size: 16px; }
   }
 }
 
-.ai-rail-panel {
-  background: rgba(15, 23, 42, 0.56);
-  border-color: rgba(255, 255, 255, 0.08);
+.ai-right-drawer {
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.42);
 }
 
 .ai-chatbox {
@@ -719,9 +722,10 @@ input, select, textarea { font-size: 16px; }
   }
 }
 
-[data-theme='light'] .ai-rail-panel {
-  background: rgba(248, 250, 252, 0.8);
+[data-theme='light'] .ai-right-drawer {
+  background: rgba(255, 255, 255, 0.97);
   border-color: rgba(167, 182, 205, 0.42);
+  box-shadow: -12px 0 32px rgba(15, 23, 42, 0.12);
 }
 
 [data-theme='light'] .ai-chatbox {

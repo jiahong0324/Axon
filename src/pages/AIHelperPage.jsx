@@ -29,7 +29,7 @@ import {
   MoreHorizontal,
   Pencil,
   Check,
-  PanelLeftClose,
+  History,
   PanelLeftOpen
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -360,8 +360,8 @@ export default function AIHelperPage({ role = 'student' }) {
   const [sessions, setSessions] = useState(() => loadInitialSessions(sessionsKey, legacyChatKey, welcomeMessage))
   const [activeSessionId, setActiveSessionId] = useState(() => null)
   const [sessionsDrawerOpen, setSessionsDrawerOpen] = useState(false)
-  const [desktopRailOpen, setDesktopRailOpen] = useState(true)
-  const [sidebarTab, setSidebarTab] = useState('chats')
+  const [desktopHistoryOpen, setDesktopHistoryOpen] = useState(false)
+  const [quickPopoverOpen, setQuickPopoverOpen] = useState(false)
   const [busyActionKeys, setBusyActionKeys] = useState(() => new Set())
   const [titlingSessionIds, setTitlingSessionIds] = useState(() => new Set())
   const [sessionMenu, setSessionMenu] = useState(null)
@@ -431,6 +431,7 @@ export default function AIHelperPage({ role = 'student' }) {
   const lastCloudWriteRef = useRef(0)
   const messageListRef = useRef(null)
   const sessionMenuRef = useRef(null)
+  const quickPopoverRef = useRef(null)
   const renameInputRef = useRef(null)
   const isMountedRef = useRef(true)
 
@@ -486,6 +487,28 @@ export default function AIHelperPage({ role = 'student' }) {
       window.removeEventListener('resize', handleResize)
     }
   }, [sessionMenu])
+
+  // Close desktop quick actions popover / right history drawer on outside click or Escape
+  useEffect(() => {
+    if (!quickPopoverOpen && !desktopHistoryOpen) return
+    function handlePointerDown(e) {
+      if (quickPopoverOpen && quickPopoverRef.current && !quickPopoverRef.current.contains(e.target)) {
+        setQuickPopoverOpen(false)
+      }
+    }
+    function handleKey(e) {
+      if (e.key === 'Escape') {
+        if (quickPopoverOpen) setQuickPopoverOpen(false)
+        else if (desktopHistoryOpen && !sessionMenu && !renamingSessionId) setDesktopHistoryOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('keydown', handleKey)
+    }
+  }, [quickPopoverOpen, desktopHistoryOpen, sessionMenu, renamingSessionId])
 
   // Auto-focus and select inline rename input
   useEffect(() => {
@@ -710,6 +733,8 @@ export default function AIHelperPage({ role = 'student' }) {
     setSessions(prev => [created, ...prev])
     setActiveSessionId(created.id)
     setSessionsDrawerOpen(false)
+    setDesktopHistoryOpen(false)
+    setQuickPopoverOpen(false)
     setSessionMenu(null)
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
@@ -1443,116 +1468,107 @@ export default function AIHelperPage({ role = 'student' }) {
       )}
       <main className="ai-helper-shell scrollbar-hide flex h-full min-w-0 flex-1 flex-col overflow-hidden pt-safe lg:px-6 lg:pb-6 lg:pt-5">
         <div className="hidden shrink-0 items-center justify-between gap-4 lg:mb-4 lg:flex">
-          <h1 className="page-title mb-0">{headerTitle}</h1>
-          <div className="flex items-center gap-2.5">
+          <div className="min-w-0 flex-1">
+            <h1 className="page-title mb-0 truncate">{headerTitle}</h1>
+            <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <span className="truncate">
+                {hasCustomSessionTitle
+                  ? `${language === 'zh' ? '当前对话：' : 'Current: '}${activeSession.title}`
+                  : (language === 'zh' ? '新对话' : 'New Chat')}
+              </span>
+              {isActiveSessionTitling && (
+                <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-theme-400" />
+              )}
+              {activeSession?.subject && (
+                <span className="max-w-[140px] shrink-0 rounded-md bg-theme-500/15 px-1.5 py-0.5 text-[11px] font-medium text-theme-400">
+                  <span className="block truncate">{activeSession.subject}</span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => {
-                if (!desktopRailOpen) {
-                  setDesktopRailOpen(true)
-                  setSidebarTab('actions')
-                } else {
-                  setSidebarTab(prev => (prev === 'actions' ? 'chats' : 'actions'))
-                }
+                setQuickPopoverOpen(false)
+                setSessionMenu(null)
+                setDesktopHistoryOpen(prev => !prev)
               }}
               className={`btn-ghost !min-h-0 h-10 px-3.5 py-0 text-sm font-medium ${
-                desktopRailOpen && sidebarTab === 'actions'
-                  ? '!border-theme-500/40 !bg-theme-500/15 !text-theme-300'
-                  : ''
+                desktopHistoryOpen ? '!border-theme-500/40 !bg-theme-500/15 !text-theme-300' : ''
               }`}
             >
-              <Sparkles className="h-4 w-4 shrink-0 text-theme-400" />
-              <span>{t('ai.quickActions')}</span>
+              <History className="h-4 w-4 shrink-0 text-theme-400" />
+              <span>{language === 'zh' ? '历史对话' : 'History'} ({sessions.length})</span>
             </button>
+
+            <div className="relative" ref={quickPopoverRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setDesktopHistoryOpen(false)
+                  setQuickPopoverOpen(prev => !prev)
+                }}
+                aria-expanded={quickPopoverOpen}
+                className={`btn-ghost !min-h-0 h-10 px-3.5 py-0 text-sm font-medium ${
+                  quickPopoverOpen ? '!border-theme-500/40 !bg-theme-500/15 !text-theme-300' : ''
+                }`}
+              >
+                <Sparkles className="h-4 w-4 shrink-0 text-theme-400" />
+                <span>{t('ai.quickActions')}</span>
+              </button>
+
+              {quickPopoverOpen && (
+                <div className="ai-session-menu absolute right-0 top-12 z-40 w-64 rounded-2xl border p-2 text-xs">
+                  <div className="ai-session-group-label px-2.5 pb-1.5 pt-1 text-[11px] font-semibold tracking-wide">
+                    {t('ai.quickActions')}
+                  </div>
+                  <div className="max-h-80 space-y-0.5 overflow-y-auto scrollbar-hide">
+                    {quickActions.map(action => (
+                      <button
+                        key={action.id || action.tKey || action.desktop}
+                        type="button"
+                        onClick={() => {
+                          fillPrompt(getActionPrompt(action))
+                          setQuickPopoverOpen(false)
+                        }}
+                        className="!min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium transition-colors hover:bg-theme-500/15"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <action.icon className="h-4 w-4 shrink-0 text-theme-400" />
+                        <span className="truncate">{getActionDesktopLabel(action)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
-              onClick={() => {
-                setSidebarTab('chats')
-                createNewSession()
-              }}
+              onClick={() => createNewSession()}
               className="btn-primary !min-h-0 h-10 px-4 py-0 text-sm"
             >
               <MessageSquarePlus className="h-4 w-4 shrink-0" />
               <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
             </button>
+
+            {!isEmptyConversation && (
+              <button
+                type="button"
+                onClick={clearChatHistory}
+                aria-label="Clear chat"
+                title={t('ai.clearChat') || 'Clear chat history'}
+                className="btn-ghost !min-h-0 h-10 w-10 p-0 text-slate-400 hover:text-white"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="ai-workspace-card flex min-h-0 flex-1 overflow-hidden lg:rounded-2xl">
-          {desktopRailOpen && (
-            <aside className="ai-rail-panel hidden w-[244px] shrink-0 border-r lg:flex lg:h-full lg:flex-col lg:overflow-hidden xl:w-[260px]">
-              <div
-                className="flex h-12 shrink-0 items-center justify-between border-b px-3.5"
-                style={{ borderColor: 'rgba(255, 255, 255, 0.08)' }}
-              >
-                <span className="text-xs font-semibold tracking-wide" style={{ color: 'var(--text-muted)' }}>
-                  {sidebarTab === 'chats'
-                    ? `${language === 'zh' ? '对话列表' : 'Conversations'} (${sessions.length})`
-                    : t('ai.quickActions')}
-                </span>
-                {sidebarTab === 'actions' && (
-                  <button
-                    type="button"
-                    onClick={() => setSidebarTab('chats')}
-                    className="!min-h-0 !min-w-0 rounded-md px-2 py-1 text-[11px] font-medium text-theme-400 transition-colors hover:bg-white/5"
-                  >
-                    {language === 'zh' ? '返回对话' : 'Chats'}
-                  </button>
-                )}
-              </div>
-
-              {sidebarTab === 'chats' ? (
-                <div
-                  className="flex-1 overflow-y-auto scrollbar-hide px-2.5 py-3"
-                  onScroll={() => sessionMenu && setSessionMenu(null)}
-                >
-                  {groupedSessions.map((group, gIdx) => (
-                    <div key={group.key} className={gIdx > 0 ? 'mt-4' : ''}>
-                      <div className="ai-session-group-label px-2.5 pb-1.5 pt-0.5 text-[11px] font-medium tracking-wide">
-                        {groupLabels[group.key]}
-                      </div>
-                      <div className="space-y-0.5">
-                        {group.sessions.map(sess => (
-                          <SessionListItem
-                            key={sess.id}
-                            sess={sess}
-                            isActive={sess.id === resolvedActiveSessionId}
-                            isStreaming={loading && streamingSessionId === sess.id}
-                            isTitling={titlingSessionIds.has(sess.id)}
-                            isMenuOpen={sessionMenu?.sessionId === sess.id}
-                            isRenaming={renamingSessionId === sess.id}
-                            renameDraft={renameDraft}
-                            renameInputRef={renameInputRef}
-                            language={language}
-                            onSelect={() => setActiveSessionId(sess.id)}
-                            onOpenMenu={(el, e) => openSessionMenu(sess.id, el, e)}
-                            onRenameChange={setRenameDraft}
-                            onRenameCommit={commitRenameSession}
-                            onRenameCancel={cancelRenameSession}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex-1 space-y-1.5 overflow-y-auto scrollbar-hide px-2.5 py-3">
-                  {quickActions.map(action => (
-                    <button
-                      key={action.id || action.tKey || action.desktop}
-                      type="button"
-                      className="ai-action-button !min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-medium transition-colors"
-                      onClick={() => fillPrompt(getActionPrompt(action))}
-                    >
-                      <action.icon className="h-4 w-4 shrink-0 text-theme-400" />
-                      <span className="truncate">{getActionDesktopLabel(action)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </aside>
-          )}
-
+        <div className="ai-workspace-card relative flex min-h-0 flex-1 overflow-hidden lg:rounded-2xl">
           <section
             className={`ai-chatbox relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${isDragging ? 'ring-2 ring-inset ring-theme-400/70' : ''}`}
             onPaste={handlePaste}
@@ -1571,32 +1587,19 @@ export default function AIHelperPage({ role = 'student' }) {
               </div>
             )}
 
-            <header className="ai-chat-header flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 lg:h-12 lg:px-5">
+            <header className="ai-chat-header flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 lg:hidden">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setDesktopRailOpen(prev => !prev)}
-                  aria-label={desktopRailOpen ? (language === 'zh' ? '收起对话列表' : 'Collapse sidebar') : (language === 'zh' ? '展开对话列表' : 'Expand sidebar')}
-                  title={desktopRailOpen ? (language === 'zh' ? '收起对话列表' : 'Collapse sidebar') : (language === 'zh' ? '展开对话列表' : 'Expand sidebar')}
-                  className="hidden lg:flex !min-h-0 !min-w-0 h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  {desktopRailOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-                </button>
-                <div className="ai-avatar grid h-8 w-8 shrink-0 place-items-center rounded-xl lg:hidden">
+                <div className="ai-avatar grid h-8 w-8 shrink-0 place-items-center rounded-xl">
                   <Bot className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2">
                     <h2
-                      className="min-w-0 truncate font-heading text-[15px] font-semibold leading-snug lg:text-sm"
+                      className="min-w-0 truncate font-heading text-[15px] font-semibold leading-snug"
                       style={{ color: 'var(--text-primary)' }}
-                      title={hasCustomSessionTitle ? activeSession.title : headerTitle}
+                      title={primaryHeaderTitle}
                     >
-                      <span className="lg:hidden">{primaryHeaderTitle}</span>
-                      <span className="hidden lg:inline">
-                        {hasCustomSessionTitle ? activeSession.title : (language === 'zh' ? '新对话' : 'New Chat')}
-                      </span>
+                      {primaryHeaderTitle}
                     </h2>
                     {isActiveSessionTitling && (
                       <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-theme-400" />
@@ -1607,7 +1610,7 @@ export default function AIHelperPage({ role = 'student' }) {
                       </span>
                     )}
                   </div>
-                  <p className="truncate text-[11px] lg:hidden" style={{ color: 'var(--text-muted)' }}>
+                  <p className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
                     {hasCustomSessionTitle ? headerTitle : headerSubtitle}
                   </p>
                 </div>
@@ -1615,7 +1618,7 @@ export default function AIHelperPage({ role = 'student' }) {
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  className="lg:hidden !min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10"
+                  className="!min-h-0 !min-w-0 flex h-10 w-10 items-center justify-center rounded-xl text-sm transition-colors hover:bg-white/10"
                   style={{ color: 'var(--text-muted)' }}
                   onClick={() => setSessionsDrawerOpen(true)}
                   aria-label="Open conversations"
@@ -1926,6 +1929,91 @@ export default function AIHelperPage({ role = 'student' }) {
             </div>
           </div>
           </section>
+
+          {desktopHistoryOpen && (
+            <div
+              className="absolute inset-0 z-30 hidden justify-end bg-black/45 backdrop-blur-[2px] lg:flex"
+              onClick={() => {
+                setDesktopHistoryOpen(false)
+                setSessionMenu(null)
+              }}
+            >
+              <aside
+                className="ai-right-drawer animate-slideInRight flex h-full w-80 max-w-[85%] flex-col border-l p-4"
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="mb-3 flex shrink-0 items-center justify-between border-b pb-3" style={{ borderColor: 'rgba(255, 255, 255, 0.08)' }}>
+                  <div className="flex items-center gap-2">
+                    <History className="h-4 w-4 text-theme-400" />
+                    <h3 className="font-heading text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
+                      {language === 'zh' ? '历史对话' : 'Conversations'} ({sessions.length})
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => createNewSession()}
+                      aria-label="New chat"
+                      title={language === 'zh' ? '新建对话' : 'New chat'}
+                      className="!min-h-0 !min-w-0 flex h-8 w-8 items-center justify-center rounded-lg text-theme-400 transition-colors hover:bg-theme-500/15"
+                    >
+                      <MessageSquarePlus className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDesktopHistoryOpen(false)
+                        setSessionMenu(null)
+                      }}
+                      aria-label="Close history drawer"
+                      className="!min-h-0 !min-w-0 flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  className="flex-1 overflow-y-auto scrollbar-hide pr-0.5"
+                  onScroll={() => sessionMenu && setSessionMenu(null)}
+                >
+                  {groupedSessions.map((group, gIdx) => (
+                    <div key={group.key} className={gIdx > 0 ? 'mt-4' : ''}>
+                      <div className="ai-session-group-label px-2.5 pb-1.5 pt-0.5 text-[11px] font-medium tracking-wide">
+                        {groupLabels[group.key]}
+                      </div>
+                      <div className="space-y-0.5">
+                        {group.sessions.map(sess => (
+                          <SessionListItem
+                            key={sess.id}
+                            sess={sess}
+                            isActive={sess.id === resolvedActiveSessionId}
+                            isStreaming={loading && streamingSessionId === sess.id}
+                            isTitling={titlingSessionIds.has(sess.id)}
+                            isMenuOpen={sessionMenu?.sessionId === sess.id}
+                            isRenaming={renamingSessionId === sess.id}
+                            renameDraft={renameDraft}
+                            renameInputRef={renameInputRef}
+                            language={language}
+                            onSelect={() => {
+                              setActiveSessionId(sess.id)
+                              setDesktopHistoryOpen(false)
+                              setSessionMenu(null)
+                            }}
+                            onOpenMenu={(el, e) => openSessionMenu(sess.id, el, e)}
+                            onRenameChange={setRenameDraft}
+                            onRenameCommit={commitRenameSession}
+                            onRenameCancel={cancelRenameSession}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </aside>
+            </div>
+          )}
         </div>
       </main>
     </>
