@@ -1,7 +1,9 @@
 import {
   ArrowUp,
+  BookOpen,
   Bot,
   CalendarClock,
+  Clock,
   FileText,
   HelpCircle,
   ListChecks,
@@ -29,12 +31,16 @@ import {
   MoreHorizontal,
   Pencil,
   Check,
-  History,
-  PanelLeftOpen
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen
 } from 'lucide-react'
+import { format } from 'date-fns'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { buildUserContext } from '../lib/buildUserContext'
+import { readCache } from '../lib/cache'
+import { daysFromToday, formatTime } from '../lib/utils'
 import {
   askGroqStream,
   analyzeImageWithGroq,
@@ -360,8 +366,9 @@ export default function AIHelperPage({ role = 'student' }) {
   const [sessions, setSessions] = useState(() => loadInitialSessions(sessionsKey, legacyChatKey, welcomeMessage))
   const [activeSessionId, setActiveSessionId] = useState(() => null)
   const [sessionsDrawerOpen, setSessionsDrawerOpen] = useState(false)
-  const [desktopHistoryOpen, setDesktopHistoryOpen] = useState(false)
-  const [quickPopoverOpen, setQuickPopoverOpen] = useState(false)
+  const [desktopRightPanelOpen, setDesktopRightPanelOpen] = useState(true)
+  const [rightPanelTab, setRightPanelTab] = useState('overview')
+  const [studySnapshot, setStudySnapshot] = useState({ classes: [], assignments: [], exams: [] })
   const [busyActionKeys, setBusyActionKeys] = useState(() => new Set())
   const [titlingSessionIds, setTitlingSessionIds] = useState(() => new Set())
   const [sessionMenu, setSessionMenu] = useState(null)
@@ -431,7 +438,6 @@ export default function AIHelperPage({ role = 'student' }) {
   const lastCloudWriteRef = useRef(0)
   const messageListRef = useRef(null)
   const sessionMenuRef = useRef(null)
-  const quickPopoverRef = useRef(null)
   const renameInputRef = useRef(null)
   const isMountedRef = useRef(true)
 
@@ -488,27 +494,52 @@ export default function AIHelperPage({ role = 'student' }) {
     }
   }, [sessionMenu])
 
-  // Close desktop quick actions popover / right history drawer on outside click or Escape
+  // Load live student study context for the right companion panel
   useEffect(() => {
-    if (!quickPopoverOpen && !desktopHistoryOpen) return
-    function handlePointerDown(e) {
-      if (quickPopoverOpen && quickPopoverRef.current && !quickPopoverRef.current.contains(e.target)) {
-        setQuickPopoverOpen(false)
-      }
+    if (isManager) return
+    let active = true
+
+    async function loadStudySnapshot() {
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!active || !user) return
+
+        const cached = readCache(`axon_home_dashboard_${user.id}`, 24 * 60 * 60 * 1000)
+        if (cached && active) {
+          setStudySnapshot({
+            classes: cached.classes || [],
+            assignments: cached.assignments || [],
+            exams: cached.exams || []
+          })
+        }
+
+        const today = format(new Date(), 'yyyy-MM-dd')
+        const [classesRes, assignmentsRes, examsRes] = await Promise.all([
+          supabase.from('classes').select('id, subject, day, start_time, end_time, venue, class_type, is_replacement, date').eq('user_id', user.id),
+          supabase.from('assignments').select('id, title, subject, deadline, status').eq('user_id', user.id).neq('status', 'Done').order('deadline'),
+          supabase.from('exams').select('id, subject, exam_date, start_time, exam_type').eq('user_id', user.id).gte('exam_date', today).order('exam_date')
+        ])
+        if (!active) return
+        setStudySnapshot(prev => ({
+          classes: classesRes.error ? prev.classes : (classesRes.data || []),
+          assignments: assignmentsRes.error ? prev.assignments : (assignmentsRes.data || []),
+          exams: examsRes.error ? prev.exams : (examsRes.data || [])
+        }))
+      } catch (_) {}
     }
-    function handleKey(e) {
-      if (e.key === 'Escape') {
-        if (quickPopoverOpen) setQuickPopoverOpen(false)
-        else if (desktopHistoryOpen && !sessionMenu && !renamingSessionId) setDesktopHistoryOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', handlePointerDown)
-    window.addEventListener('keydown', handleKey)
+
+    loadStudySnapshot()
+    const onDataChange = () => loadStudySnapshot()
+    window.addEventListener('axon_classes_updated', onDataChange)
+    window.addEventListener('axon_assignments_updated', onDataChange)
+    window.addEventListener('axon_exams_updated', onDataChange)
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      window.removeEventListener('keydown', handleKey)
+      active = false
+      window.removeEventListener('axon_classes_updated', onDataChange)
+      window.removeEventListener('axon_assignments_updated', onDataChange)
+      window.removeEventListener('axon_exams_updated', onDataChange)
     }
-  }, [quickPopoverOpen, desktopHistoryOpen, sessionMenu, renamingSessionId])
+  }, [isManager])
 
   // Auto-focus and select inline rename input
   useEffect(() => {
@@ -733,8 +764,6 @@ export default function AIHelperPage({ role = 'student' }) {
     setSessions(prev => [created, ...prev])
     setActiveSessionId(created.id)
     setSessionsDrawerOpen(false)
-    setDesktopHistoryOpen(false)
-    setQuickPopoverOpen(false)
     setSessionMenu(null)
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
@@ -1415,6 +1444,20 @@ export default function AIHelperPage({ role = 'student' }) {
   const isEmptyConversation = visibleMessages.length === 0 && !isActiveSessionStreaming
   const starterPrompts = quickActions.slice(0, 6)
 
+  const todayName = format(new Date(), 'EEEE')
+  const todayIso = format(new Date(), 'yyyy-MM-dd')
+  const todayClasses = useMemo(() => {
+    return (studySnapshot.classes || [])
+      .filter(c => (c.is_replacement ? c.date === todayIso : c.day === todayName))
+      .sort((a, b) => String(a.start_time || '').localeCompare(String(b.start_time || '')))
+  }, [studySnapshot.classes, todayName, todayIso])
+  const dueSoonAssignments = useMemo(
+    () => (studySnapshot.assignments || []).filter(a => a.status !== 'Done').slice(0, 3),
+    [studySnapshot.assignments]
+  )
+  const nextExam = (studySnapshot.exams || [])[0] || null
+  const nextExamDays = nextExam?.exam_date ? daysFromToday(nextExam.exam_date) : null
+
   return (
     <>
       <SEO
@@ -1466,89 +1509,37 @@ export default function AIHelperPage({ role = 'student' }) {
           )}
         </div>
       )}
-      <main className="ai-helper-shell scrollbar-hide flex h-full min-w-0 flex-1 flex-col overflow-hidden pt-safe lg:px-6 lg:pb-6 lg:pt-5">
-        <div className="hidden shrink-0 items-center justify-between gap-4 lg:mb-4 lg:flex">
-          <div className="min-w-0 flex-1">
-            <h1 className="page-title mb-0 truncate">{headerTitle}</h1>
-            <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-              <span className="truncate">
-                {hasCustomSessionTitle
-                  ? `${language === 'zh' ? '当前对话：' : 'Current: '}${activeSession.title}`
-                  : (language === 'zh' ? '新对话' : 'New Chat')}
-              </span>
-              {isActiveSessionTitling && (
-                <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-theme-400" />
-              )}
-              {activeSession?.subject && (
-                <span className="max-w-[140px] shrink-0 rounded-md bg-theme-500/15 px-1.5 py-0.5 text-[11px] font-medium text-theme-400">
-                  <span className="block truncate">{activeSession.subject}</span>
+      <main className="ai-helper-shell scrollbar-hide flex h-full min-w-0 flex-1 flex-col overflow-hidden pt-safe lg:px-6 lg:pb-5 lg:pt-4">
+        <div className="hidden shrink-0 items-center justify-between gap-4 lg:mb-3.5 lg:flex">
+          <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+            <h1 className="page-title mb-0 shrink-0">{headerTitle}</h1>
+            {hasCustomSessionTitle && (
+              <>
+                <span className="text-sm text-slate-600">/</span>
+                <span
+                  className="min-w-0 truncate text-sm font-medium"
+                  style={{ color: 'var(--text-muted)' }}
+                  title={activeSession.title}
+                >
+                  {activeSession.title}
                 </span>
-              )}
-            </div>
+              </>
+            )}
+            {isActiveSessionTitling && (
+              <Sparkles className="h-3.5 w-3.5 shrink-0 self-center animate-pulse text-theme-400" />
+            )}
+            {activeSession?.subject && (
+              <span className="max-w-[140px] shrink-0 self-center rounded-md bg-theme-500/15 px-1.5 py-0.5 text-[11px] font-medium text-theme-400">
+                <span className="block truncate">{activeSession.subject}</span>
+              </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setQuickPopoverOpen(false)
-                setSessionMenu(null)
-                setDesktopHistoryOpen(prev => !prev)
-              }}
-              className={`btn-ghost !min-h-0 h-10 px-3.5 py-0 text-sm font-medium ${
-                desktopHistoryOpen ? '!border-theme-500/40 !bg-theme-500/15 !text-theme-300' : ''
-              }`}
-            >
-              <History className="h-4 w-4 shrink-0 text-theme-400" />
-              <span>{language === 'zh' ? '历史对话' : 'History'} ({sessions.length})</span>
-            </button>
-
-            <div className="relative" ref={quickPopoverRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  setDesktopHistoryOpen(false)
-                  setQuickPopoverOpen(prev => !prev)
-                }}
-                aria-expanded={quickPopoverOpen}
-                className={`btn-ghost !min-h-0 h-10 px-3.5 py-0 text-sm font-medium ${
-                  quickPopoverOpen ? '!border-theme-500/40 !bg-theme-500/15 !text-theme-300' : ''
-                }`}
-              >
-                <Sparkles className="h-4 w-4 shrink-0 text-theme-400" />
-                <span>{t('ai.quickActions')}</span>
-              </button>
-
-              {quickPopoverOpen && (
-                <div className="ai-session-menu absolute right-0 top-12 z-40 w-64 rounded-2xl border p-2 text-xs">
-                  <div className="ai-session-group-label px-2.5 pb-1.5 pt-1 text-[11px] font-semibold tracking-wide">
-                    {t('ai.quickActions')}
-                  </div>
-                  <div className="max-h-80 space-y-0.5 overflow-y-auto scrollbar-hide">
-                    {quickActions.map(action => (
-                      <button
-                        key={action.id || action.tKey || action.desktop}
-                        type="button"
-                        onClick={() => {
-                          fillPrompt(getActionPrompt(action))
-                          setQuickPopoverOpen(false)
-                        }}
-                        className="!min-h-0 !min-w-0 flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium transition-colors hover:bg-theme-500/15"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <action.icon className="h-4 w-4 shrink-0 text-theme-400" />
-                        <span className="truncate">{getActionDesktopLabel(action)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
               onClick={() => createNewSession()}
-              className="btn-primary !min-h-0 h-10 px-4 py-0 text-sm"
+              className="btn-primary !min-h-0 h-9 px-3.5 py-0 text-xs font-semibold"
             >
               <MessageSquarePlus className="h-4 w-4 shrink-0" />
               <span>{language === 'zh' ? '新建对话' : 'New Chat'}</span>
@@ -1560,34 +1551,50 @@ export default function AIHelperPage({ role = 'student' }) {
                 onClick={clearChatHistory}
                 aria-label="Clear chat"
                 title={t('ai.clearChat') || 'Clear chat history'}
-                className="btn-ghost !min-h-0 h-10 w-10 p-0 text-slate-400 hover:text-white"
+                className="btn-ghost !min-h-0 h-9 w-9 p-0 text-slate-400 hover:text-white"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setSessionMenu(null)
+                setDesktopRightPanelOpen(prev => !prev)
+              }}
+              aria-label={desktopRightPanelOpen ? (language === 'zh' ? '收起右侧面板' : 'Collapse side panel') : (language === 'zh' ? '展开右侧面板' : 'Expand side panel')}
+              title={desktopRightPanelOpen ? (language === 'zh' ? '收起右侧面板' : 'Collapse side panel') : (language === 'zh' ? '展开右侧面板' : 'Expand side panel')}
+              className={`btn-ghost !min-h-0 h-9 w-9 p-0 ${
+                desktopRightPanelOpen ? '!border-theme-500/35 !bg-theme-500/12 !text-theme-300' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {desktopRightPanelOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+            </button>
           </div>
         </div>
 
-        <div className="ai-workspace-card relative flex min-h-0 flex-1 overflow-hidden lg:rounded-2xl">
-          <section
-            className={`ai-chatbox relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${isDragging ? 'ring-2 ring-inset ring-theme-400/70' : ''}`}
-            onPaste={handlePaste}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-          >
-            {isDragging && (
-              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm">
-                <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-theme-400 bg-theme-500/15 px-6 py-5 text-theme-200 shadow-xl">
-                  <ImagePlus className="h-7 w-7 text-theme-300" />
-                  <p className="text-sm font-semibold">
-                    {language === 'zh' ? '松开即可上传图片分析' : 'Drop image to analyze'}
-                  </p>
+        <div className="flex min-h-0 flex-1 overflow-hidden lg:gap-4">
+          <div className="ai-workspace-card relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:rounded-2xl">
+            <section
+              className={`ai-chatbox relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${isDragging ? 'ring-2 ring-inset ring-theme-400/70' : ''}`}
+              onPaste={handlePaste}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
+              {isDragging && (
+                <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm">
+                  <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-theme-400 bg-theme-500/15 px-6 py-5 text-theme-200 shadow-xl">
+                    <ImagePlus className="h-7 w-7 text-theme-300" />
+                    <p className="text-sm font-semibold">
+                      {language === 'zh' ? '松开即可上传图片分析' : 'Drop image to analyze'}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            <header className="ai-chat-header flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 lg:hidden">
+              <header className="ai-chat-header flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 lg:hidden">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <div className="ai-avatar grid h-8 w-8 shrink-0 place-items-center rounded-xl">
                   <Bot className="h-4 w-4" />
@@ -1755,18 +1762,18 @@ export default function AIHelperPage({ role = 'student' }) {
           ) : (
             <div
               ref={messageListRef}
-              className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-5 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-5 md:gap-6 md:px-7 md:py-6 lg:px-10"
+              className="ai-message-list dd-privacy-mask scrollbar-hide flex min-h-0 flex-1 flex-col-reverse gap-4 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 md:gap-5 md:px-6 md:py-5 lg:px-7"
             >
               <div className="flex-1" />
               {isActiveSessionStreaming && (
-                <div className="mx-auto w-full max-w-[1080px]">
+                <div className="mx-auto w-full max-w-[840px]">
                   {streamingContent ? <StreamingMessage content={streamingContent} /> : <TypingIndicator />}
                 </div>
               )}
               {[...visibleMessages].reverse().map(({ msg, msgIndex }) => {
                 const undoBusy = busyActionKeys.has(`${resolvedActiveSessionId}:${msgIndex}:undo`)
                 return (
-                  <div key={msg.id || `${resolvedActiveSessionId}-msg-${msgIndex}`} className="mx-auto w-full max-w-[1080px]">
+                  <div key={msg.id || `${resolvedActiveSessionId}-msg-${msgIndex}`} className="mx-auto w-full max-w-[840px]">
                     <Message
                       msg={msg}
                       isManager={isManager}
@@ -1803,8 +1810,8 @@ export default function AIHelperPage({ role = 'student' }) {
               </div>
             )}
 
-            <div className={`ai-composer mx-auto w-full max-w-[1080px] transition-all duration-200 ease-out px-4 md:px-7 lg:px-10 ${
-              focused ? 'pb-[calc(10px+env(safe-area-inset-bottom))] pt-1.5 lg:pb-4 lg:pt-2' : 'pb-[calc(82px+env(safe-area-inset-bottom))] pt-1.5 md:pb-4 lg:pb-4 lg:pt-2'
+            <div className={`ai-composer mx-auto w-full max-w-[840px] transition-all duration-200 ease-out px-4 md:px-6 lg:px-7 ${
+              focused ? 'pb-[calc(10px+env(safe-area-inset-bottom))] pt-1.5 lg:pb-3.5 lg:pt-2' : 'pb-[calc(82px+env(safe-area-inset-bottom))] pt-1.5 md:pb-3.5 lg:pb-3.5 lg:pt-2'
             }`}>
               {selectedImage && (
                 <div className="relative mb-2 h-16 w-16 overflow-hidden rounded-lg border border-white/20 shadow-md">
@@ -1934,54 +1941,190 @@ export default function AIHelperPage({ role = 'student' }) {
               </p>
             </div>
           </div>
-          </section>
+            </section>
+          </div>
 
-          {desktopHistoryOpen && (
-            <div
-              className="absolute inset-0 z-30 hidden justify-end bg-black/45 backdrop-blur-[2px] lg:flex"
-              onClick={() => {
-                setDesktopHistoryOpen(false)
-                setSessionMenu(null)
-              }}
-            >
-              <aside
-                className="ai-right-drawer animate-slideInRight flex h-full w-80 max-w-[85%] flex-col border-l p-4"
-                onClick={e => e.stopPropagation()}
-              >
-                <div className="mb-3 flex shrink-0 items-center justify-between border-b pb-3" style={{ borderColor: 'rgba(255, 255, 255, 0.08)' }}>
-                  <div className="flex items-center gap-2">
-                    <History className="h-4 w-4 text-theme-400" />
-                    <h3 className="font-heading text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                      {language === 'zh' ? '历史对话' : 'Conversations'} ({sessions.length})
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => createNewSession()}
-                      aria-label="New chat"
-                      title={language === 'zh' ? '新建对话' : 'New chat'}
-                      className="!min-h-0 !min-w-0 flex h-8 w-8 items-center justify-center rounded-lg text-theme-400 transition-colors hover:bg-theme-500/15"
-                    >
-                      <MessageSquarePlus className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDesktopHistoryOpen(false)
-                        setSessionMenu(null)
-                      }}
-                      aria-label="Close history drawer"
-                      className="!min-h-0 !min-w-0 flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
+          {desktopRightPanelOpen && (
+            <aside className="ai-workspace-card hidden w-[300px] shrink-0 flex-col overflow-hidden rounded-2xl lg:flex xl:w-[324px]">
+              <div className="shrink-0 border-b p-3" style={{ borderColor: 'rgba(148, 163, 184, 0.14)' }}>
+                <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab('overview')}
+                    className={`!min-h-0 !min-w-0 flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                      rightPanelTab === 'overview'
+                        ? 'bg-theme-500 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {isManager
+                      ? t('ai.quickActions')
+                      : (language === 'zh' ? '今日与快捷' : 'Context & Tools')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab('history')}
+                    className={`!min-h-0 !min-w-0 flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                      rightPanelTab === 'history'
+                        ? 'bg-theme-500 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {language === 'zh' ? '历史对话' : 'Chats'} ({sessions.length})
+                  </button>
+                </div>
+              </div>
+
+              {rightPanelTab === 'overview' ? (
+                <div className="flex-1 space-y-4 overflow-y-auto scrollbar-hide p-3.5">
+                  {!isManager && (
+                    <>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => navigate('/timetable')}
+                          className="ai-context-tile !min-h-0 !min-w-0 flex flex-col items-start rounded-xl border p-2.5 text-left transition-colors"
+                        >
+                          <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                            {language === 'zh' ? '今日课表' : 'Classes'}
+                          </span>
+                          <span className="mt-1 font-heading text-lg font-bold text-theme-400 tabular-nums">
+                            {todayClasses.length}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/assignments')}
+                          className="ai-context-tile !min-h-0 !min-w-0 flex flex-col items-start rounded-xl border p-2.5 text-left transition-colors"
+                        >
+                          <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                            {language === 'zh' ? '待办作业' : 'Due'}
+                          </span>
+                          <span className="mt-1 font-heading text-lg font-bold text-amber-400 tabular-nums">
+                            {dueSoonAssignments.length}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/exams')}
+                          className="ai-context-tile !min-h-0 !min-w-0 flex flex-col items-start rounded-xl border p-2.5 text-left transition-colors"
+                        >
+                          <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                            {language === 'zh' ? '下次考试' : 'Exam'}
+                          </span>
+                          <span className="mt-1 font-heading text-lg font-bold text-purple-400 tabular-nums">
+                            {nextExamDays === null
+                              ? '—'
+                              : nextExamDays === 0
+                              ? (language === 'zh' ? '今天' : 'Today')
+                              : `${nextExamDays}d`}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div>
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide" style={{ color: 'var(--text-muted)' }}>
+                            <BookOpen className="h-3.5 w-3.5 text-theme-400" />
+                            {language === 'zh' ? '今日日程（点击直接问 AI）' : "Today's Schedule"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => fillPrompt(language === 'zh' ? '帮我总结一下今天的课表、作业和安排' : 'Summarize my classes, deadlines, and plan for today')}
+                            className="!min-h-0 !min-w-0 text-[11px] font-medium text-theme-400 hover:text-theme-300"
+                          >
+                            {language === 'zh' ? '总结今日' : 'Ask'}
+                          </button>
+                        </div>
+                        {todayClasses.length === 0 ? (
+                          <div className="ai-context-tile rounded-xl border px-3 py-2.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                            {language === 'zh' ? '今天没有排课，适合安排复习或运动打卡。' : 'No classes scheduled today — great time to revise or log a workout.'}
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {todayClasses.slice(0, 3).map(cls => (
+                              <button
+                                key={cls.id}
+                                type="button"
+                                onClick={() => fillPrompt(
+                                  language === 'zh'
+                                    ? `帮我准备今天 ${cls.subject} 这堂课的重点和复习建议`
+                                    : `Help me prepare key notes and revision tips for ${cls.subject} today`
+                                )}
+                                className="ai-context-tile !min-h-0 !min-w-0 flex w-full flex-col items-start rounded-xl border px-3 py-2 text-left transition-colors"
+                              >
+                                <span className="w-full truncate text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                  {cls.subject}
+                                </span>
+                                <span className="mt-0.5 flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                  <Clock className="h-3 w-3 shrink-0 text-theme-400" />
+                                  <span className="truncate">
+                                    {formatTime(cls.start_time)}{cls.end_time ? ` - ${formatTime(cls.end_time)}` : ''}{cls.venue ? ` · ${cls.venue}` : ''}
+                                  </span>
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {dueSoonAssignments.length > 0 && (
+                        <div>
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide" style={{ color: 'var(--text-muted)' }}>
+                              <ListTodo className="h-3.5 w-3.5 text-amber-400" />
+                              {language === 'zh' ? '待办作业' : 'Due Soon'}
+                            </span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {dueSoonAssignments.slice(0, 2).map(item => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => fillPrompt(
+                                  language === 'zh'
+                                    ? `帮我拆解一下「${item.title}」（${item.subject || '课程'}）的完成步骤和时间安排`
+                                    : `Help me break down "${item.title}" (${item.subject || 'course'}) into actionable steps`
+                                )}
+                                className="ai-context-tile !min-h-0 !min-w-0 flex w-full flex-col items-start rounded-xl border px-3 py-2 text-left transition-colors"
+                              >
+                                <span className="w-full truncate text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                  {item.title}
+                                </span>
+                                <span className="mt-0.5 truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                  {item.subject || (language === 'zh' ? '作业' : 'Assignment')}{item.deadline ? ` · ${item.deadline}` : ''}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <div>
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide" style={{ color: 'var(--text-muted)' }}>
+                      <Sparkles className="h-3.5 w-3.5 text-theme-400" />
+                      <span>{t('ai.quickActions')}</span>
+                    </div>
+                    <div className={isManager ? 'space-y-1.5' : 'grid grid-cols-2 gap-1.5'}>
+                      {quickActions.map(action => (
+                        <button
+                          key={action.id || action.tKey || action.desktop}
+                          type="button"
+                          onClick={() => fillPrompt(getActionPrompt(action))}
+                          className="ai-action-button !min-h-0 !min-w-0 flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-medium transition-colors"
+                        >
+                          <action.icon className="h-3.5 w-3.5 shrink-0 text-theme-400" />
+                          <span className="truncate">{isManager ? getActionDesktopLabel(action) : getActionMobileLabel(action)}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-
+              ) : (
                 <div
-                  className="flex-1 overflow-y-auto scrollbar-hide pr-0.5"
+                  className="flex-1 overflow-y-auto scrollbar-hide px-2.5 py-3"
                   onScroll={() => sessionMenu && setSessionMenu(null)}
                 >
                   {groupedSessions.map((group, gIdx) => (
@@ -2004,7 +2147,6 @@ export default function AIHelperPage({ role = 'student' }) {
                             language={language}
                             onSelect={() => {
                               setActiveSessionId(sess.id)
-                              setDesktopHistoryOpen(false)
                               setSessionMenu(null)
                             }}
                             onOpenMenu={(el, e) => openSessionMenu(sess.id, el, e)}
@@ -2017,8 +2159,8 @@ export default function AIHelperPage({ role = 'student' }) {
                     </div>
                   ))}
                 </div>
-              </aside>
-            </div>
+              )}
+            </aside>
           )}
         </div>
       </main>
