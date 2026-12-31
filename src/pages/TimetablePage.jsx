@@ -1,6 +1,5 @@
 import { ArrowRight, Calendar, Check, CheckSquare, ChevronDown, Clock, CopyCheck, GraduationCap, GripVertical, LayoutGrid, MapPin, MoreHorizontal, Plus, Share2, ShieldCheck, Sparkles, Square, Trash2, User } from 'lucide-react'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { Reorder } from 'framer-motion'
 import ClassTypeBadge from '../components/ClassTypeBadge'
 import { useConfirmDialog } from '../components/ConfirmModal'
@@ -9,7 +8,6 @@ import Modal from '../components/Modal'
 import { DesktopTimelineView, DesktopClassTile, MobileClassTile } from '../components/timetable/TimetableViews'
 
 const ImageUploadAnalyzer = lazy(() => import('../components/ImageUploadAnalyzer'))
-const TimetableShareModal = lazy(() => import('../components/timetable/TimetableShareModal'))
 import { useToast } from '../components/Toast'
 import { logActivity } from '../lib/logActivity'
 import { supabase } from '../lib/supabase'
@@ -120,22 +118,10 @@ export function getSemesterProgress(startDateStr, endDateStr) {
 }
 
 export default function TimetablePage() {
-  const [searchParams, setSearchParams] = useSearchParams()
   const [user, setUser] = useState(null)
   const [classes, setClasses] = useState([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState(initialForm)
-  const [shareModalOpen, setShareModalOpen] = useState(false)
-  const [compareToken, setCompareToken] = useState('')
-
-  useEffect(() => {
-    const token = searchParams.get('compare')
-    if (token) {
-      setCompareToken(token)
-      setShareModalOpen(true)
-      setSearchParams({}, { replace: true })
-    }
-  }, [searchParams])
   const [showForm, setShowForm] = useState(false)
   const [analyzerOpen, setAnalyzerOpen] = useState(false)
   const [analyzerStep, setAnalyzerStep] = useState('upload')
@@ -1604,7 +1590,7 @@ export default function TimetablePage() {
                     {showMoreMenu && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setShowMoreMenu(false)} />
-                        <div className="absolute right-0 top-full mt-2 w-52 rounded-2xl border border-white/10 bg-slate-900/95 backdrop-blur-xl p-1.5 shadow-xl shadow-black/50 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                        <div className="absolute right-0 top-full mt-2 w-60 rounded-2xl border border-white/10 bg-slate-900/95 backdrop-blur-xl p-1.5 shadow-xl shadow-black/50 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                           {classes.length > 0 && (
                             <>
                               <div className="hidden md:block px-2 py-1.5">
@@ -1656,11 +1642,17 @@ export default function TimetablePage() {
                               <div className="h-px bg-white/5 my-1" />
                               <button
                                 type="button"
-                                onClick={() => { setShowMoreMenu(false); setShareModalOpen(true) }}
-                                className="flex items-center gap-2 w-full px-2.5 py-2 text-xs font-medium rounded-xl text-slate-200 hover:bg-white/5 transition-colors"
+                                disabled
+                                aria-disabled="true"
+                                className="no-active-scale flex items-center justify-between gap-2 w-full px-2.5 py-2 text-xs font-medium rounded-xl text-slate-400/70 cursor-not-allowed opacity-75"
                               >
-                                <Share2 className="h-3.5 w-3.5 text-theme-400" />
-                                <span>Share &amp; Free Slots</span>
+                                <span className="flex items-center gap-2 truncate">
+                                  <Share2 className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                                  <span className="truncate">Share &amp; Free Slots</span>
+                                </span>
+                                <span className="shrink-0 rounded-md border border-theme-500/30 bg-theme-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-theme-300">
+                                  Coming Soon
+                                </span>
                               </button>
                               <div className="h-px bg-white/5 my-1" />
                             </>
@@ -2137,17 +2129,6 @@ export default function TimetablePage() {
           </Suspense>
         )}
       </Modal>
-      {shareModalOpen && (
-        <Suspense fallback={null}>
-          <TimetableShareModal
-            isOpen={shareModalOpen}
-            onClose={() => setShareModalOpen(false)}
-            ownerName={user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student'}
-            classes={classes}
-            initialCompareToken={compareToken}
-          />
-        </Suspense>
-      )}
       {ConfirmDialog}
     </main>
   </>
