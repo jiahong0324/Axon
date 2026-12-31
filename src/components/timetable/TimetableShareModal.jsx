@@ -84,7 +84,7 @@ export default function TimetableShareModal({
   }, [classes, friends, startHour, endHour, minDuration, includeWeekend])
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Share & Find Common Free Slots" maxWidth="max-w-2xl">
+    <Modal isOpen={isOpen} onClose={onClose} title="Share & Find Common Free Slots" maxWidth="max-w-xl">
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-white/5 p-1">
           <button

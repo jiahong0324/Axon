@@ -94,7 +94,7 @@ export default function Modal({
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         tabIndex={-1}
-        className={`glass flex ${panelHeight} w-full max-w-full box-border flex-col overflow-hidden overflow-x-hidden ${panelRounded} border-t sm:border border-white/10 p-4 sm:p-6 pb-[max(env(safe-area-inset-bottom,0px),1.75rem)] sm:pb-6 transition-[max-width,width,transform] duration-300 ease-out overscroll-contain touch-pan-y outline-none ${maxWidth} ${panelClassName}`}
+        className={`glass flex ${panelHeight} w-full box-border flex-col overflow-hidden overflow-x-hidden ${panelRounded} border-t sm:border border-white/10 p-4 sm:p-6 pb-[max(env(safe-area-inset-bottom,0px),1.75rem)] sm:pb-6 transition-[max-width,width,transform] duration-300 ease-out overscroll-contain touch-pan-y outline-none ${maxWidth} ${panelClassName}`}
       >
         {/* Mobile sheet drag handle */}
         <div className="w-10 h-1 bg-white/20 rounded-full mx-auto mb-2 shrink-0 sm:hidden" />
