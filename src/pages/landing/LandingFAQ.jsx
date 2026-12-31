@@ -22,8 +22,8 @@ export default function LandingFAQ() {
     <>
       <SEO
         title="Frequently Asked Questions | Axon"
-        description="Find answers to common student questions about Axon timetables, assignment tracking, data privacy, and AI study help."
-        keywords="Axon FAQ, student planner help, timetable support, student data privacy, exam reminder guide"
+        description="Find answers to common student questions about Axon timetables, OCR import, CGPA tracking, health & nutrition, push notifications, data privacy, and AI study help."
+        keywords="Axon FAQ, student planner help, timetable OCR, CGPA calculator, AI food scanner, student data privacy, exam reminder guide"
       />
       <section className="mx-auto max-w-4xl px-5 py-16 md:px-8 md:py-20">
       <SectionIntro
