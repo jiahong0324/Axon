@@ -181,7 +181,7 @@ export default function LandingLayout() {
         <Outlet context={{ hasSession, searchStr }} />
       </main>
 
-      <footer className="border-t border-slate-200 bg-white dark:border-white/10 dark:bg-slate-950 mt-16">
+      <footer className={`border-t border-slate-200 bg-white dark:border-white/10 dark:bg-slate-950 ${location.pathname === '/helo' ? '' : 'mt-16'}`}>
         <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 md:grid-cols-[1.2fr_1fr_1fr] md:px-8">
           <div>
             <div className="flex items-center gap-3">

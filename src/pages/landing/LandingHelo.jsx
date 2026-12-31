@@ -1,382 +1,584 @@
-import { useRef, useState, useEffect } from 'react'
-import { motion, useScroll, useTransform, useSpring } from 'framer-motion'
-import { Calendar, CheckSquare, Clock, LayoutDashboard, ChevronRight, Sparkles, Brain, GraduationCap, BarChart, Settings, BookOpen, AlertTriangle, ShieldCheck, Zap } from 'lucide-react'
+import { useRef, useState, useEffect, useMemo, useCallback } from 'react'
+import { Link, useOutletContext } from 'react-router-dom'
+import {
+  motion,
+  useScroll,
+  useTransform,
+  useSpring,
+  useMotionValueEvent,
+  useReducedMotion,
+} from 'framer-motion'
+import {
+  Calendar,
+  CheckSquare,
+  Clock,
+  LayoutDashboard,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  Brain,
+  GraduationCap,
+  BarChart,
+  Settings,
+  BookOpen,
+  AlertTriangle,
+  ShieldCheck,
+  Zap,
+} from 'lucide-react'
 import SEO from '../../components/SEO'
+import { useLanguage } from '../../components/LanguageProvider'
+import { useTheme } from '../../components/ThemeProvider'
+import { HELO_COPY, SCENE_COUNT, SCENE_WINDOWS } from './heloContent'
 
 // --- Reusable Glass Panel ---
-const GlassPanel = ({ children, className = "" }) => (
-  <div className={`backdrop-blur-xl bg-white/10 dark:bg-black/30 border border-white/20 shadow-2xl rounded-3xl overflow-hidden ${className}`}>
+const GlassPanel = ({ children, className = '', style }) => (
+  <div
+    className={`backdrop-blur-xl bg-slate-900/75 border border-white/15 shadow-2xl rounded-3xl overflow-hidden ${className}`}
+    style={style}
+  >
     {children}
   </div>
 )
 
-// --- Scene 1: The Ecosystem (0 - 0.07) ---
-const EcosystemScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0, 0.04, 0.06], [1, 1, 0])
-  const scale = useTransform(progress, [0, 0.06], [0.7, 4.0])
-  const rotateCore = useTransform(progress, [0, 0.06], [0, 90])
-  const counterRotateCore = useTransform(rotateCore, v => -v)
-  
-  return (
-    <motion.div className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none overflow-hidden will-change-transform" style={{ opacity }}>
-      
-      <motion.div className="absolute top-6 md:top-12 z-50 text-center px-4" style={{ opacity: useTransform(progress, [0, 0.03], [1, 0]) }}>
-         <h1 className="text-5xl md:text-7xl font-black text-white tracking-tighter leading-[1.1] drop-shadow-2xl mb-4">
-            The Ultimate <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 drop-shadow-lg">Ecosystem.</span>
-          </h1>
-          <p className="text-lg md:text-xl text-slate-300 font-medium max-w-2xl mx-auto">
-            A universe of intelligent tools, orbiting around your success.
-          </p>
-      </motion.div>
-
-      {/* The 3D Solar System */}
-      <motion.div className="relative w-full h-full flex items-center justify-center will-change-transform" style={{ scale }}>
-        
-        {/* Core Frame (provides isometric tilt) */}
-        <div className="relative flex items-center justify-center w-0 h-0 transform scale-[0.35] sm:scale-[0.5] md:scale-[0.75] lg:scale-100">
-          <div className="relative w-[800px] h-[800px] flex items-center justify-center perspective-[2000px]">
-          
-          {/* Tilted System */}
-          <motion.div 
-            className="relative w-full h-full flex items-center justify-center will-change-transform" 
-            style={{ rotateX: 60, rotateZ: rotateCore, transformStyle: "preserve-3d" }}
-          >
-            
-            {/* Inner Orbit */}
-            <div className="absolute w-[300px] h-[300px] rounded-full border-2 border-blue-500/30 border-dashed animate-[spin_15s_linear_infinite]" style={{ transformStyle: "preserve-3d" }}>
-              
-              {/* Timetable Planet */}
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2">
-                <div className="animate-[spin_15s_linear_infinite_reverse]">
-                  <motion.div className="w-16 h-16 rounded-full bg-blue-600 flex items-center justify-center border border-white/20 shadow-xl" style={{ rotateX: -60, rotateZ: counterRotateCore }}>
-                    <Calendar className="w-8 h-8 text-white" />
-                  </motion.div>
-                </div>
-              </div>
-              
-              {/* Assignments Planet */}
-              <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2">
-                <div className="animate-[spin_15s_linear_infinite_reverse]">
-                  <motion.div className="w-16 h-16 rounded-full bg-emerald-500 flex items-center justify-center border border-white/20 shadow-xl" style={{ rotateX: -60, rotateZ: counterRotateCore }}>
-                    <CheckSquare className="w-8 h-8 text-white" />
-                  </motion.div>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Outer Orbit */}
-            <div className="absolute w-[500px] h-[500px] rounded-full border border-purple-500/30 animate-[spin_25s_linear_infinite_reverse]" style={{ transformStyle: "preserve-3d" }}>
-              
-              {/* AI Chat Planet */}
-              <div className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2">
-                <div className="animate-[spin_25s_linear_infinite]">
-                  <motion.div className="w-20 h-20 rounded-full bg-purple-600 flex items-center justify-center border border-white/20 shadow-xl" style={{ rotateX: -60, rotateZ: counterRotateCore }}>
-                    <Brain className="w-10 h-10 text-white" />
-                  </motion.div>
-                </div>
-              </div>
-              
-              {/* Exams Planet */}
-              <div className="absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2">
-                <div className="animate-[spin_25s_linear_infinite]">
-                  <motion.div className="w-20 h-20 rounded-full bg-rose-500 flex items-center justify-center border border-white/20 shadow-xl" style={{ rotateX: -60, rotateZ: counterRotateCore }}>
-                    <GraduationCap className="w-10 h-10 text-white" />
-                  </motion.div>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Central Axon Core */}
-            <motion.div 
-              className="absolute w-32 h-32 rounded-full bg-gradient-to-tr from-theme-500 to-purple-600 shadow-2xl flex flex-col items-center justify-center border-4 border-white/20"
-              style={{ rotateX: -60, rotateZ: counterRotateCore }}
-              animate={{ scale: [1, 1.05, 1] }}
-              transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-            >
-              <img src="/icons/logo.png" className="w-12 h-12 rounded-xl mb-1 shadow-md" alt="Axon" />
-              <span className="text-white font-black text-xl tracking-tight leading-none">Axon</span>
-            </motion.div>
-
-          </motion.div>
-        </div>
-        </div>
-      </motion.div>
-    </motion.div>
-  )
+// Helper for crisp scene opacity envelopes (fade in -> full readability plateau -> fade out)
+function useSceneOpacity(progress, win, { isFirst = false, isLast = false } = {}) {
+  const input = isFirst
+    ? [0, win.holdEnd, win.end]
+    : isLast
+      ? [win.start, win.enterEnd, 1]
+      : [win.start, win.enterEnd, win.holdEnd, win.end]
+  const output = isFirst ? [1, 1, 0] : isLast ? [0, 1, 1] : [0, 1, 1, 0]
+  return useTransform(progress, input, output)
 }
 
-// --- Scene 2: Timetable Waterfall (0.07 - 0.14) ---
-const WaterfallScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.07, 0.09, 0.13, 0.14], [0, 1, 1, 0])
-
-  const classes = [
-    { time: "08:00 AM", name: "Data Structures", room: "Block A", color: "from-blue-500 to-cyan-500", delay: 0 },
-    { time: "10:30 AM", name: "Software Engineering", room: "Lab 2", color: "from-purple-500 to-indigo-500", delay: 0.01 },
-    { time: "01:00 PM", name: "Discrete Math", room: "Hall C", color: "from-rose-500 to-orange-500", delay: 0.02 },
-    { time: "03:00 PM", name: "AI Fundamentals", room: "Block B", color: "from-emerald-500 to-teal-500", delay: 0.03 },
-    { time: "05:30 PM", name: "Project Sync", room: "Online", color: "from-slate-700 to-slate-900", delay: 0.04 },
-  ]
+// ============================================================================
+// Scene 1: The Ecosystem (index 0)
+// ============================================================================
+function EcosystemScene({ progress, win, copy, isActive, onSkip }) {
+  const opacity = useSceneOpacity(progress, win, { isFirst: true })
+  const titleOpacity = useTransform(progress, [0, win.holdEnd * 0.72, win.holdEnd], [1, 1, 0])
+  const scale = useTransform(progress, [0, win.holdEnd, win.end], [0.92, 1.12, 2.8])
+  const rotateCore = useTransform(progress, [0, win.end], [0, 75])
+  const counterRotateCore = useTransform(rotateCore, (v) => -v)
+  const hintOpacity = useTransform(progress, [0, 0.025], [1, 0])
 
   return (
-    <motion.div className="absolute inset-0 flex flex-col items-center z-40 pointer-events-none pt-8 md:pt-16 pb-8 overflow-hidden" style={{ opacity }}>
-      <div className="text-center z-50 shrink-0 mb-4 md:mb-8">
-        <h2 className="text-4xl md:text-6xl lg:text-7xl font-black text-slate-900 dark:text-white tracking-tight mb-2 md:mb-3 drop-shadow-lg">
-          The <span className="text-transparent bg-clip-text bg-gradient-to-r from-theme-500 to-purple-600">Perfect Flow.</span>
-        </h2>
-        <p className="text-base md:text-xl text-slate-600 dark:text-slate-400 font-medium px-4">Your schedule, cascading seamlessly through your day.</p>
-      </div>
-
-      <motion.div className="w-full max-w-5xl flex flex-col justify-center gap-3 md:gap-5 px-4 perspective-1000 flex-1 relative">
-        {classes.map((cls, i) => {
-          const itemY = useTransform(progress, [0.07 + cls.delay, 0.11 + cls.delay], ['100vh', '0vh'])
-          const itemOpacity = useTransform(progress, [0.07 + cls.delay, 0.09 + cls.delay], [0, 1])
-          const itemRotateX = useTransform(progress, [0.07 + cls.delay, 0.11 + cls.delay], [45, 0])
-          
-          // Glow effect when reaching center
-          const glowOpacity = useTransform(progress, [0.10, 0.12, 0.13], [0, 1, 0])
-          
-          return (
-            <motion.div 
-              key={i} 
-              className={`p-6 md:p-8 rounded-3xl bg-gradient-to-r ${cls.color} text-white shadow-2xl flex items-center justify-between border border-white/20 relative overflow-hidden`}
-              style={{ y: itemY, opacity: itemOpacity, rotateX: itemRotateX, transformStyle: "preserve-3d" }}
-            >
-              <motion.div className="absolute inset-0 bg-white/20 blur-2xl z-0" style={{ opacity: glowOpacity }} />
-
-              <div className="flex items-center gap-3 md:gap-6 relative z-10">
-                <div className="px-3 md:px-6 py-2 md:py-3 rounded-2xl bg-black/20 backdrop-blur-md text-lg md:text-2xl font-black w-24 md:w-40 text-center shadow-inner">
-                  {cls.time}
-                </div>
-                <div>
-                  <h3 className="text-lg md:text-3xl font-bold drop-shadow-md leading-tight">{cls.name}</h3>
-                  <p className="text-white/90 font-medium text-sm md:text-lg mt-1 flex items-center gap-1 md:gap-2">
-                    <Calendar className="w-3 h-3 md:w-5 md:h-5" /> {cls.room}
-                  </p>
-                </div>
-              </div>
-              <div className="w-10 h-10 md:w-16 md:h-16 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md shadow-lg border border-white/30 shrink-0 ml-2 md:ml-4 relative z-10">
-                <ChevronRight className="w-5 h-5 md:w-8 md:h-8 text-white" />
-              </div>
-            </motion.div>
-          )
-        })}
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-between pt-24 md:pt-28 pb-20 lg:pb-10 px-4 z-40 pointer-events-none overflow-hidden will-change-transform"
+      style={{ opacity }}
+    >
+      <motion.div className="relative z-50 text-center max-w-3xl" style={{ opacity: titleOpacity }}>
+        <h1 className="font-heading text-4xl sm:text-5xl md:text-7xl font-black text-white tracking-tight leading-[1.08] drop-shadow-2xl mb-3">
+          {copy.ecosystem.titleLine1}
+          <br />
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-theme-400 to-purple-400">
+            {copy.ecosystem.titleAccent}
+          </span>
+        </h1>
+        <p className="text-sm sm:text-base md:text-xl text-slate-300 font-medium max-w-2xl mx-auto">
+          {copy.ecosystem.subtitle}
+        </p>
       </motion.div>
-    </motion.div>
-  )
-}
 
-// --- Scene 3: Smart Alerts (0.14 - 0.21) ---
-const SmartAlertsScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.14, 0.16, 0.20, 0.21], [0, 1, 1, 0])
-  const scale = useTransform(progress, [0.14, 0.21], [0.8, 1.1])
-
-  const notifs = [
-    { title: "Upcoming Class", desc: "Software Engineering in 15 mins", icon: Clock, color: "text-blue-400", bg: "bg-blue-500/10", border: "border-blue-500/20", delay: 0 },
-    { title: "Exam Reminder", desc: "Database Systems midterm tomorrow", icon: AlertTriangle, color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/20", delay: 0.02 },
-    { title: "Attendance Required!", desc: "Enter code: AX-8921 to mark presence", icon: ShieldCheck, color: "text-rose-400", bg: "bg-rose-500/10", border: "border-rose-500/20", delay: 0.04 },
-  ]
-
-  return (
-    <motion.div className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none px-4" style={{ opacity }}>
-      <div className="text-center mb-12">
-        <h2 className="text-4xl md:text-6xl font-black text-slate-900 dark:text-white drop-shadow-lg">
-          Never Miss a <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-rose-500">Beat.</span>
-        </h2>
-      </div>
-
-      <motion.div className="w-full max-w-sm h-[500px] md:h-[600px] bg-gradient-to-b from-slate-800 to-slate-950 rounded-[3.5rem] border-[12px] border-slate-900 shadow-[0_20px_50px_rgba(0,0,0,0.5)] relative overflow-hidden flex flex-col p-6 pt-16 perspective-1000 ring-1 ring-white/10" style={{ scale, rotateX: 5 }}>
-        
-        {/* Dynamic Island Notch */}
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 w-28 h-7 bg-black rounded-full flex items-center justify-end px-3">
-           <div className="w-2.5 h-2.5 rounded-full bg-slate-800/80 mr-1" />
-           <div className="w-2.5 h-2.5 rounded-full bg-slate-800/80" />
-        </div>
-
-        <div className="flex-1 flex flex-col gap-5 mt-4">
-          {notifs.map((n, i) => {
-            const slideIn = useTransform(progress, [0.14 + n.delay, 0.16 + n.delay], [-200, 0])
-            const op = useTransform(progress, [0.14 + n.delay, 0.16 + n.delay], [0, 1])
-            const pop = useTransform(progress, [0.16 + n.delay, 0.17 + n.delay], [1, 1.05])
-            const Icon = n.icon
-            return (
-              <motion.div key={i} className={`w-full bg-slate-900/80 backdrop-blur-md p-4 rounded-2xl border ${n.border} shadow-lg flex gap-4 items-center`} style={{ x: slideIn, opacity: op, scale: pop }}>
-                <div className={`w-12 h-12 rounded-full ${n.bg} flex items-center justify-center shrink-0`}>
-                  <Icon className={`w-6 h-6 ${n.color}`} />
+      {/* 3D Orbital System */}
+      <motion.div
+        className="relative flex-1 w-full flex items-center justify-center will-change-transform"
+        style={{ scale }}
+      >
+        <div className="relative flex items-center justify-center w-0 h-0 transform scale-[0.46] sm:scale-[0.6] md:scale-[0.75] lg:scale-[0.88]">
+          <div className="relative w-[760px] h-[760px] flex items-center justify-center [perspective:2000px]">
+            <motion.div
+              className="relative w-full h-full flex items-center justify-center will-change-transform"
+              style={{ rotateX: 58, rotateZ: rotateCore, transformStyle: 'preserve-3d' }}
+            >
+              {/* Inner Orbit */}
+              <div
+                className="absolute w-[310px] h-[310px] rounded-full border-2 border-blue-400/35 border-dashed animate-[spin_18s_linear_infinite]"
+                style={{ transformStyle: 'preserve-3d' }}
+              >
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2" style={{ transformStyle: 'preserve-3d' }}>
+                  <div className="animate-[spin_18s_linear_infinite_reverse]" style={{ transformStyle: 'preserve-3d' }}>
+                    <motion.div
+                      className="flex flex-col items-center gap-1.5"
+                      style={{ rotateX: -58, rotateZ: counterRotateCore, transformStyle: 'preserve-3d' }}
+                    >
+                      <div className="w-16 h-16 rounded-full bg-blue-600 flex items-center justify-center border border-white/25 shadow-xl shadow-blue-600/30">
+                        <Calendar className="w-7 h-7 text-white" />
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-950/85 border border-blue-400/30 text-[11px] font-bold text-blue-200 whitespace-nowrap">
+                        {copy.ecosystem.planets.timetable}
+                      </span>
+                    </motion.div>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="text-white font-semibold text-sm tracking-wide">{n.title}</h4>
-                  <p className="text-slate-400 text-xs mt-0.5">{n.desc}</p>
+
+                <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2" style={{ transformStyle: 'preserve-3d' }}>
+                  <div className="animate-[spin_18s_linear_infinite_reverse]" style={{ transformStyle: 'preserve-3d' }}>
+                    <motion.div
+                      className="flex flex-col items-center gap-1.5"
+                      style={{ rotateX: -58, rotateZ: counterRotateCore, transformStyle: 'preserve-3d' }}
+                    >
+                      <div className="w-16 h-16 rounded-full bg-emerald-500 flex items-center justify-center border border-white/25 shadow-xl shadow-emerald-500/30">
+                        <CheckSquare className="w-7 h-7 text-white" />
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-950/85 border border-emerald-400/30 text-[11px] font-bold text-emerald-200 whitespace-nowrap">
+                        {copy.ecosystem.planets.assignments}
+                      </span>
+                    </motion.div>
+                  </div>
                 </div>
+              </div>
+
+              {/* Outer Orbit */}
+              <div
+                className="absolute w-[520px] h-[520px] rounded-full border border-purple-400/35 animate-[spin_28s_linear_infinite_reverse]"
+                style={{ transformStyle: 'preserve-3d' }}
+              >
+                <div className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ transformStyle: 'preserve-3d' }}>
+                  <div className="animate-[spin_28s_linear_infinite]" style={{ transformStyle: 'preserve-3d' }}>
+                    <motion.div
+                      className="flex flex-col items-center gap-1.5"
+                      style={{ rotateX: -58, rotateZ: counterRotateCore, transformStyle: 'preserve-3d' }}
+                    >
+                      <div className="w-20 h-20 rounded-full bg-purple-600 flex items-center justify-center border border-white/25 shadow-xl shadow-purple-600/35">
+                        <Brain className="w-9 h-9 text-white" />
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-950/85 border border-purple-400/30 text-xs font-bold text-purple-200 whitespace-nowrap">
+                        {copy.ecosystem.planets.ai}
+                      </span>
+                    </motion.div>
+                  </div>
+                </div>
+
+                <div className="absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2" style={{ transformStyle: 'preserve-3d' }}>
+                  <div className="animate-[spin_28s_linear_infinite]" style={{ transformStyle: 'preserve-3d' }}>
+                    <motion.div
+                      className="flex flex-col items-center gap-1.5"
+                      style={{ rotateX: -58, rotateZ: counterRotateCore, transformStyle: 'preserve-3d' }}
+                    >
+                      <div className="w-20 h-20 rounded-full bg-rose-500 flex items-center justify-center border border-white/25 shadow-xl shadow-rose-500/35">
+                        <GraduationCap className="w-9 h-9 text-white" />
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-slate-950/85 border border-rose-400/30 text-xs font-bold text-rose-200 whitespace-nowrap">
+                        {copy.ecosystem.planets.exams}
+                      </span>
+                    </motion.div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Central Axon Core */}
+              <motion.div
+                className="absolute w-32 h-32 rounded-full bg-gradient-to-tr from-theme-500 to-purple-600 shadow-2xl shadow-theme-500/40 flex flex-col items-center justify-center border-4 border-white/25"
+                style={{ rotateX: -58, rotateZ: counterRotateCore }}
+                animate={{ scale: [1, 1.05, 1] }}
+                transition={{ repeat: Infinity, duration: 2.4, ease: 'easeInOut' }}
+              >
+                <img src="/icons/logo.png" className="w-12 h-12 rounded-xl mb-1 shadow-md" alt="Axon" />
+                <span className="text-white font-black text-xl tracking-tight leading-none">Axon</span>
               </motion.div>
-            )
-          })}
+            </motion.div>
+          </div>
         </div>
+      </motion.div>
+
+      {/* Scroll Hint + Quick Skip */}
+      <motion.div
+        className={`relative z-50 flex flex-col items-center gap-2 ${isActive ? 'pointer-events-auto' : 'pointer-events-none'}`}
+        style={{ opacity: hintOpacity }}
+      >
+        <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/70 px-4 py-2 text-xs font-semibold tracking-wide text-slate-200 backdrop-blur-md">
+          <span>{copy.scrollHint}</span>
+          <ChevronDown className="w-4 h-4 text-theme-400 animate-bounce" />
+        </div>
+        <button
+          type="button"
+          onClick={onSkip}
+          className="!min-h-[32px] !min-w-0 px-3 py-1 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
+        >
+          {copy.skipToCta} →
+        </button>
       </motion.div>
     </motion.div>
   )
 }
 
-// --- Scene 4: AI Chat (0.21 - 0.28) ---
-const ChatScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.21, 0.23, 0.27, 0.28], [0, 1, 1, 0])
-  const rotateY = useTransform(progress, [0.21, 0.28], [20, -20])
-  const rotateX = useTransform(progress, [0.21, 0.28], [10, -5])
-  const zShift = useTransform(progress, [0.21, 0.28], [-100, 100])
-  
+// ============================================================================
+// Scene 2: Timetable Waterfall (index 1)
+// ============================================================================
+function WaterfallItem({ cls, index, total, progress, win }) {
+  const span = win.holdEnd - win.start
+  const step = (span * 0.45) / total
+  const itemStart = win.start + index * step
+  const itemEnd = Math.min(win.holdEnd - 0.005, itemStart + span * 0.36)
+
+  const y = useTransform(progress, [itemStart, itemEnd], [72, 0])
+  const opacity = useTransform(progress, [itemStart, itemStart + (itemEnd - itemStart) * 0.6], [0, 1])
+  const rotateX = useTransform(progress, [itemStart, itemEnd], [18, 0])
+
   return (
-    <motion.div className="absolute inset-0 flex flex-col items-center justify-center z-50 pointer-events-none perspective-1000 px-4" style={{ opacity }}>
-      <div className="absolute w-[320px] md:w-[800px] h-[320px] md:h-[800px] bg-gradient-to-r from-theme-600 to-purple-600 rounded-full blur-[80px] md:blur-[120px] opacity-20" />
-
-      <motion.div className="w-full max-w-4xl flex flex-col gap-6 relative z-10" style={{ rotateY, rotateX, z: zShift, transformStyle: "preserve-3d" }}>
-        <div className="text-center mb-2" style={{ transform: "translateZ(50px)" }}>
-           <div className="inline-flex items-center justify-center p-3 md:p-4 rounded-3xl bg-theme-500/20 text-theme-600 dark:text-theme-400 mb-4 md:mb-6 border border-theme-500/30 backdrop-blur-xl shadow-2xl">
-            <Sparkles className="w-8 h-8 md:w-12 md:h-12" />
-          </div>
-          <h2 className="text-4xl md:text-6xl lg:text-7xl font-black text-slate-900 dark:text-white tracking-tight drop-shadow-lg">
-            Your Personal <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-theme-500 to-purple-600 drop-shadow-xl">Genius.</span>
-          </h2>
+    <motion.div
+      className={`px-4 py-3 sm:px-5 sm:py-3.5 md:px-6 md:py-4 rounded-2xl bg-gradient-to-r ${cls.color} text-white shadow-xl flex items-center justify-between border border-white/20 relative overflow-hidden`}
+      style={{ y, opacity, rotateX, transformStyle: 'preserve-3d' }}
+    >
+      <div className="flex items-center gap-3 md:gap-5 relative z-10 min-w-0">
+        <div className="px-2.5 sm:px-3.5 md:px-4 py-1.5 md:py-2 rounded-xl bg-black/25 backdrop-blur-md text-xs sm:text-sm md:text-lg font-black w-24 sm:w-28 md:w-36 text-center shrink-0">
+          {cls.time}
         </div>
-
-        <GlassPanel className="w-full bg-slate-900/90 border-slate-700 shadow-[0_40px_100px_rgba(37,99,235,0.3)]" style={{ transform: "translateZ(20px)" }}>
-          <div className="p-4 md:p-6 border-b border-slate-800 flex items-center gap-4 bg-black/20">
-            <div className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-gradient-to-tr from-theme-500 to-purple-600 flex items-center justify-center shadow-lg shadow-theme-500/30 border border-white/20 shrink-0">
-              <Brain className="w-5 h-5 md:w-6 md:h-6 text-white" />
-            </div>
-            <div>
-              <h3 className="text-lg md:text-xl font-bold text-white">Axon AI</h3>
-              <p className="text-theme-400 text-xs md:text-sm font-medium">Always online, always helping.</p>
-            </div>
-          </div>
-          
-          <div className="p-6 md:p-8 flex flex-col gap-4 md:gap-6">
-            <motion.div 
-              className="self-end max-w-[85%] md:max-w-[80%] bg-theme-600 text-white p-4 md:p-5 rounded-3xl rounded-tr-sm text-base md:text-lg shadow-xl border border-white/10"
-              style={{ 
-                opacity: useTransform(progress, [0.23, 0.24], [0, 1]),
-                y: useTransform(progress, [0.23, 0.24], [20, 0]),
-                transform: "translateZ(30px)"
-              }}
-            >
-              How should I prepare for tomorrow?
-            </motion.div>
-            
-            <motion.div 
-              className="self-start max-w-[85%] md:max-w-[80%] bg-slate-800 text-slate-200 p-4 md:p-5 rounded-3xl rounded-tl-sm text-base md:text-lg leading-relaxed shadow-xl border border-slate-700"
-              style={{ 
-                opacity: useTransform(progress, [0.25, 0.26], [0, 1]),
-                y: useTransform(progress, [0.25, 0.26], [20, 0]),
-                transform: "translateZ(40px)"
-              }}
-            >
-              I've analyzed your upcoming exams. Based on your performance, you should focus on Database Normalization tonight. I've created a custom study plan for you!
-            </motion.div>
-          </div>
-        </GlassPanel>
-      </motion.div>
+        <div className="min-w-0">
+          <h3 className="text-sm sm:text-base md:text-xl font-bold leading-tight truncate">{cls.name}</h3>
+          <p className="text-white/90 font-medium text-xs md:text-sm mt-0.5 flex items-center gap-1.5">
+            <Calendar className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{cls.room}</span>
+          </p>
+        </div>
+      </div>
+      <div className="w-8 h-8 md:w-11 md:h-11 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-md border border-white/25 shrink-0 ml-2">
+        <ChevronRight className="w-4 h-4 md:w-5 md:h-5 text-white" />
+      </div>
     </motion.div>
   )
 }
 
-// --- Scene 5: AI Study Plan Generator (0.28 - 0.35) ---
-const StudyPlanScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.28, 0.30, 0.34, 0.35], [0, 1, 1, 0])
-  
-  // Chaotic nodes morphing into a structured grid
-  const chaosOp = useTransform(progress, [0.28, 0.31], [1, 0])
-  const nodeY1 = useTransform(progress, [0.28, 0.31], [150, 0])
-  const nodeX1 = useTransform(progress, [0.28, 0.31], [-120, 0])
-  
-  const scannerY = useTransform(progress, [0.30, 0.32], ['-20%', '120%'])
-  const scannerOpacity = useTransform(progress, [0.30, 0.31, 0.32], [0, 1, 0])
-
-  const planOp = useTransform(progress, [0.31, 0.32], [0, 1])
-  const planY = useTransform(progress, [0.31, 0.33], [40, 0])
-
-  // Individual card staggers based on scroll progress
-  const card1Op = useTransform(progress, [0.315, 0.32], [0, 1])
-  const card2Op = useTransform(progress, [0.32, 0.325], [0, 1])
-  const card3Op = useTransform(progress, [0.325, 0.33], [0, 1])
-
-  const planData = [
-    { time: "09:00 AM", subject: "Database Systems", topic: "Normalization Practice", duration: "2h", icon: <Brain className="w-5 h-5 md:w-5 md:h-5 text-cyan-400" />, color: "from-cyan-500 to-blue-500", shadow: "shadow-cyan-500/30", op: card1Op },
-    { time: "11:30 AM", subject: "Advanced Math", topic: "Linear Algebra Vectors", duration: "1.5h", icon: <BarChart className="w-5 h-5 md:w-5 md:h-5 text-purple-400" />, color: "from-purple-500 to-fuchsia-500", shadow: "shadow-purple-500/30", op: card2Op },
-    { time: "02:00 PM", subject: "Web Development", topic: "React Architecture", duration: "3h", icon: <LayoutDashboard className="w-5 h-5 md:w-5 md:h-5 text-emerald-400" />, color: "from-emerald-500 to-teal-500", shadow: "shadow-emerald-500/30", op: card3Op },
-  ];
+function WaterfallScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+  const classes = copy.waterfall.classes
 
   return (
-    <motion.div className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none px-4" style={{ opacity }}>
-      <div className="text-center mb-6 md:mb-10">
-        <h2 className="text-4xl md:text-6xl lg:text-7xl font-black text-slate-900 dark:text-white tracking-tight drop-shadow-2xl">
-          The <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500">Architect.</span>
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-10 px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      <div className="text-center z-50 shrink-0 mb-5 md:mb-7">
+        <h2 className="font-heading text-3xl sm:text-4xl md:text-6xl font-black text-white tracking-tight mb-2 drop-shadow-lg">
+          {copy.waterfall.titlePrefix}{' '}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-400">
+            {copy.waterfall.titleAccent}
+          </span>
         </h2>
-        <p className="text-base md:text-xl text-slate-600 dark:text-slate-300 mt-2 font-medium max-w-2xl mx-auto">
-          Generates <span className="text-cyan-500 font-bold">perfect</span> study plans instantly.
+        <p className="text-sm md:text-lg text-slate-300 font-medium max-w-xl mx-auto">
+          {copy.waterfall.subtitle}
         </p>
       </div>
 
-      <div className="relative w-full max-w-5xl h-[400px] md:h-[450px] flex items-center justify-center perspective-[1200px]">
-        {/* Chaotic Background State */}
-        <motion.div className="absolute inset-0 flex items-center justify-center" style={{ opacity: chaosOp }}>
-          <motion.div className="absolute p-4 bg-rose-500/10 border border-rose-500/30 text-rose-400 font-bold rounded-2xl blur-[2px]" style={{ x: nodeX1, y: nodeY1, rotate: -15 }}>Unorganized Tasks...</motion.div>
-          <motion.div className="absolute p-4 bg-purple-500/10 border border-purple-500/30 text-purple-400 font-bold rounded-2xl blur-[3px]" style={{ x: useTransform(progress, [0.28, 0.31], [150, 0]), y: useTransform(progress, [0.28, 0.31], [-150, 0]), rotate: 20 }}>Overlapping Deadlines</motion.div>
-          <motion.div className="absolute p-4 bg-amber-500/10 border border-amber-500/30 text-amber-400 font-bold rounded-2xl blur-[4px]" style={{ x: useTransform(progress, [0.28, 0.31], [0, -100]), y: useTransform(progress, [0.28, 0.31], [150, 0]) }}>Exam Anxiety</motion.div>
-        </motion.div>
+      <div className="w-full max-w-3xl flex flex-col justify-center gap-2.5 md:gap-3.5 [perspective:1000px]">
+        {classes.map((cls, i) => (
+          <WaterfallItem
+            key={cls.time + cls.name}
+            cls={cls}
+            index={i}
+            total={classes.length}
+            progress={progress}
+            win={win}
+          />
+        ))}
+      </div>
+    </motion.div>
+  )
+}
 
-        {/* The AI Scanner Beam */}
-        <motion.div className="absolute left-0 right-0 h-8 md:h-12 bg-gradient-to-b from-transparent via-cyan-400/80 to-transparent blur-md z-50 rounded-[100%]" style={{ top: scannerY, opacity: scannerOpacity, boxShadow: '0 0 80px 20px rgba(34,211,238,0.5)' }} />
+// ============================================================================
+// Scene 3: Smart Alerts (index 2)
+// ============================================================================
+const ALERT_META = [
+  { icon: Clock, color: 'text-blue-400', bg: 'bg-blue-500/15', border: 'border-blue-400/25' },
+  { icon: AlertTriangle, color: 'text-amber-400', bg: 'bg-amber-500/15', border: 'border-amber-400/25' },
+  { icon: ShieldCheck, color: 'text-rose-400', bg: 'bg-rose-500/15', border: 'border-rose-400/25' },
+]
 
-        {/* Structured Timeline State */}
-        <motion.div 
-          className="relative w-full max-w-2xl lg:max-w-3xl flex flex-col gap-4 bg-slate-900/40 dark:bg-black/40 backdrop-blur-2xl border border-white/20 dark:border-cyan-500/30 rounded-3xl p-5 md:p-6 shadow-[0_0_100px_rgba(34,211,238,0.1)]" 
-          style={{ opacity: planOp, y: planY, rotateX: 5 }}
-        >
-          {/* Glowing Ambient Backgrounds */}
-          <div className="absolute -top-20 -right-20 w-48 md:w-64 h-48 md:h-64 bg-cyan-500/20 rounded-full blur-[80px] pointer-events-none" />
-          <div className="absolute -bottom-20 -left-20 w-48 md:w-64 h-48 md:h-64 bg-purple-500/20 rounded-full blur-[80px] pointer-events-none" />
+function AlertCard({ item, meta, index, progress, win }) {
+  const span = win.holdEnd - win.start
+  const itemStart = win.start + index * span * 0.09
+  const itemEnd = Math.min(win.holdEnd - 0.005, itemStart + span * 0.22)
+  const x = useTransform(progress, [itemStart, itemEnd], [-28, 0])
+  const opacity = useTransform(progress, [itemStart, itemEnd], [0, 1])
+  const Icon = meta.icon
 
-          {/* Header */}
-          <div className="flex justify-between items-center border-b border-white/10 dark:border-slate-700/50 pb-3 mb-1">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30 shrink-0">
-                <Sparkles className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <h3 className="text-lg md:text-xl font-bold text-white leading-tight">Today's Blueprint</h3>
-                <p className="text-xs md:text-sm text-cyan-400 font-medium">Optimized for retention</p>
-              </div>
+  return (
+    <motion.div
+      className={`w-full bg-slate-900/90 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl border ${meta.border} shadow-lg flex gap-3.5 items-center`}
+      style={{ x, opacity }}
+    >
+      <div className={`w-11 h-11 rounded-full ${meta.bg} flex items-center justify-center shrink-0`}>
+        <Icon className={`w-5 h-5 ${meta.color}`} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-white font-semibold text-sm truncate">{item.title}</h4>
+          <span className="text-[11px] font-medium text-slate-400 shrink-0">{item.tag}</span>
+        </div>
+        <p className="text-slate-300 text-xs mt-0.5 leading-snug">{item.desc}</p>
+      </div>
+    </motion.div>
+  )
+}
+
+function SmartAlertsScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+  const scale = useTransform(progress, [win.start, win.enterEnd, win.holdEnd], [0.92, 1, 1.03])
+
+  return (
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-10 px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      <div className="text-center mb-6 md:mb-8">
+        <h2 className="font-heading text-3xl sm:text-4xl md:text-6xl font-black text-white drop-shadow-lg">
+          {copy.alerts.titlePrefix}{' '}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-rose-400">
+            {copy.alerts.titleAccent}
+          </span>
+        </h2>
+        <p className="text-sm md:text-lg text-slate-300 font-medium mt-2 max-w-xl mx-auto">
+          {copy.alerts.subtitle}
+        </p>
+      </div>
+
+      <motion.div
+        className="w-full max-w-[330px] sm:max-w-sm h-[400px] sm:h-[440px] md:h-[470px] bg-gradient-to-b from-slate-800 to-slate-950 rounded-[3rem] border-[10px] border-slate-900 shadow-[0_25px_60px_rgba(0,0,0,0.6)] relative overflow-hidden flex flex-col p-5 pt-14 ring-1 ring-white/15"
+        style={{ scale }}
+      >
+        {/* Dynamic Island Notch */}
+        <div className="absolute top-3.5 left-1/2 -translate-x-1/2 w-24 h-6 bg-black rounded-full flex items-center justify-end px-2.5">
+          <div className="w-2 h-2 rounded-full bg-slate-800 mr-1" />
+          <div className="w-2 h-2 rounded-full bg-slate-700" />
+        </div>
+
+        <div className="flex-1 flex flex-col justify-center gap-3.5 overflow-hidden">
+          {copy.alerts.items.map((item, i) => (
+            <AlertCard
+              key={item.title}
+              item={item}
+              meta={ALERT_META[i]}
+              index={i}
+              progress={progress}
+              win={win}
+            />
+          ))}
+        </div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+// ============================================================================
+// Scene 4: AI Chat (index 3)
+// ============================================================================
+function ChatScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+  const rotateY = useTransform(progress, [win.start, win.end], [8, -8])
+  const rotateX = useTransform(progress, [win.start, win.end], [5, -3])
+
+  const span = win.holdEnd - win.start
+  const userOp = useTransform(progress, [win.start + span * 0.1, win.start + span * 0.28], [0, 1])
+  const userY = useTransform(progress, [win.start + span * 0.1, win.start + span * 0.28], [18, 0])
+  const aiOp = useTransform(progress, [win.start + span * 0.28, win.start + span * 0.48], [0, 1])
+  const aiY = useTransform(progress, [win.start + span * 0.28, win.start + span * 0.48], [18, 0])
+
+  return (
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-10 px-4 [perspective:1200px] overflow-hidden"
+      style={{ opacity }}
+    >
+      <div className="absolute w-[320px] md:w-[680px] h-[320px] md:h-[680px] bg-gradient-to-r from-theme-600 to-purple-600 rounded-full blur-[90px] opacity-20" />
+
+      <motion.div
+        className="w-full max-w-3xl flex flex-col gap-5 relative z-10"
+        style={{ rotateY, rotateX, transformStyle: 'preserve-3d' }}
+      >
+        <div className="text-center">
+          <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-theme-500/20 text-theme-300 mb-3 border border-theme-400/30 backdrop-blur-xl shadow-lg">
+            <Sparkles className="w-7 h-7 md:w-9 md:h-9" />
+          </div>
+          <h2 className="font-heading text-3xl sm:text-4xl md:text-6xl font-black text-white tracking-tight drop-shadow-lg leading-tight">
+            {copy.chat.titleLine1}
+            <br />
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-theme-400 to-purple-400">
+              {copy.chat.titleAccent}
+            </span>
+          </h2>
+        </div>
+
+        <GlassPanel className="w-full bg-slate-900/92 border-slate-700/80 shadow-[0_30px_80px_rgba(37,99,235,0.28)]">
+          <div className="p-4 md:p-5 border-b border-slate-800 flex items-center gap-3.5 bg-black/25">
+            <div className="w-10 h-10 md:w-11 md:h-11 rounded-full bg-gradient-to-tr from-theme-500 to-purple-600 flex items-center justify-center shadow-lg shadow-theme-500/30 border border-white/20 shrink-0">
+              <Brain className="w-5 h-5 text-white" />
             </div>
-            <motion.div className="bg-emerald-500/20 text-emerald-400 px-3 md:px-4 py-1.5 md:py-2 rounded-full font-bold border border-emerald-500/30 flex items-center gap-2 text-xs md:text-sm shadow-[0_0_20px_rgba(16,185,129,0.3)] shrink-0">
-              <CheckSquare className="w-3.5 h-3.5 md:w-4 md:h-4" /> Ready
-            </motion.div>
+            <div>
+              <h3 className="text-base md:text-lg font-bold text-white leading-tight">{copy.chat.botName}</h3>
+              <p className="text-theme-300 text-xs md:text-sm font-medium">{copy.chat.botStatus}</p>
+            </div>
           </div>
 
-          {/* Timeline */}
-          <div className="relative flex flex-col gap-3 md:gap-4 pl-4 md:pl-8">
-            {/* Vertical Line */}
-            <div className="absolute left-6 md:left-10 top-4 bottom-4 w-0.5 bg-gradient-to-b from-cyan-500 via-purple-500 to-emerald-500 opacity-30" />
+          <div className="p-5 md:p-7 flex flex-col gap-4">
+            <motion.div
+              className="self-end max-w-[85%] bg-theme-600 text-white px-4 py-3.5 md:px-5 md:py-4 rounded-2xl rounded-tr-sm text-sm md:text-base font-medium shadow-lg border border-white/10"
+              style={{ opacity: userOp, y: userY }}
+            >
+              {copy.chat.userMsg}
+            </motion.div>
 
-            {planData.map((plan, i) => (
-              <motion.div key={i} className="relative flex items-stretch gap-4 md:gap-6 group" style={{ opacity: plan.op }}>
-                {/* Timeline Dot */}
-                <div className="relative z-10 flex flex-col items-center mt-3 md:mt-4">
-                  <div className={`w-3.5 h-3.5 md:w-4 md:h-4 rounded-full bg-gradient-to-r ${plan.color} shadow-lg ${plan.shadow} ring-4 ring-slate-900 dark:ring-black`} />
-                </div>
-                
-                {/* Card */}
-                <div className="flex-1 bg-white/5 dark:bg-slate-800/50 hover:bg-white/10 dark:hover:bg-slate-800/80 backdrop-blur-md border border-white/10 dark:border-slate-700 rounded-xl md:rounded-2xl p-3 md:p-4 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:border-white/20 dark:hover:border-slate-600 group">
-                  <div className="flex justify-between items-start mb-1 md:mb-1.5">
-                    <div className="flex items-center gap-1.5 md:gap-2">
-                      {plan.icon}
-                      <span className="text-xs md:text-sm font-bold text-slate-400 dark:text-slate-400">{plan.time}</span>
-                    </div>
-                    <span className="text-[10px] md:text-xs font-semibold text-slate-500 bg-slate-200/50 dark:bg-slate-700/50 px-2 py-0.5 md:py-1 rounded-md">{plan.duration}</span>
-                  </div>
-                  <h4 className="text-base md:text-lg font-bold text-slate-800 dark:text-white leading-tight mb-0.5 md:mb-1">{plan.subject}</h4>
-                  <p className="text-xs md:text-sm text-slate-600 dark:text-slate-400">{plan.topic}</p>
-                </div>
-              </motion.div>
+            <motion.div
+              className="self-start max-w-[88%] bg-slate-800/95 text-slate-100 px-4 py-3.5 md:px-5 md:py-4 rounded-2xl rounded-tl-sm text-sm md:text-base leading-relaxed shadow-lg border border-slate-700"
+              style={{ opacity: aiOp, y: aiY }}
+            >
+              {copy.chat.aiMsg}
+            </motion.div>
+          </div>
+        </GlassPanel>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+// ============================================================================
+// Scene 5: AI Study Plan Generator (index 4)
+// ============================================================================
+const PLAN_STYLES = [
+  { icon: Brain, iconColor: 'text-cyan-400', dot: 'from-cyan-400 to-blue-500' },
+  { icon: BarChart, iconColor: 'text-purple-400', dot: 'from-purple-400 to-fuchsia-500' },
+  { icon: LayoutDashboard, iconColor: 'text-emerald-400', dot: 'from-emerald-400 to-teal-500' },
+]
+
+function StudyPlanRow({ plan, styleMeta, index, progress, win }) {
+  const span = win.holdEnd - win.start
+  const rowStart = win.start + span * (0.38 + index * 0.09)
+  const rowEnd = Math.min(win.holdEnd - 0.005, rowStart + span * 0.14)
+  const opacity = useTransform(progress, [rowStart, rowEnd], [0, 1])
+  const y = useTransform(progress, [rowStart, rowEnd], [14, 0])
+  const Icon = styleMeta.icon
+
+  return (
+    <motion.div className="relative flex items-stretch gap-3.5 md:gap-5" style={{ opacity, y }}>
+      <div className="relative z-10 flex flex-col items-center mt-3.5">
+        <div
+          className={`w-3.5 h-3.5 rounded-full bg-gradient-to-r ${styleMeta.dot} shadow-md ring-4 ring-slate-900`}
+        />
+      </div>
+      <div className="flex-1 bg-slate-800/75 border border-white/10 rounded-2xl p-3 md:p-4">
+        <div className="flex justify-between items-center gap-2 mb-1">
+          <div className="flex items-center gap-1.5">
+            <Icon className={`w-4 h-4 ${styleMeta.iconColor}`} />
+            <span className="text-xs md:text-sm font-bold text-slate-300">{plan.time}</span>
+          </div>
+          <span className="text-[11px] font-semibold text-cyan-200 bg-cyan-500/15 border border-cyan-400/20 px-2 py-0.5 rounded-md">
+            {plan.duration}
+          </span>
+        </div>
+        <h4 className="text-sm md:text-base font-bold text-white leading-tight">{plan.subject}</h4>
+        <p className="text-xs md:text-sm text-slate-300 mt-0.5">{plan.topic}</p>
+      </div>
+    </motion.div>
+  )
+}
+
+function StudyPlanScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+  const span = win.holdEnd - win.start
+
+  const chaosOp = useTransform(progress, [win.start, win.start + span * 0.24, win.start + span * 0.36], [1, 1, 0])
+  const chaosX1 = useTransform(progress, [win.start, win.start + span * 0.34], [-90, 0])
+  const chaosY1 = useTransform(progress, [win.start, win.start + span * 0.34], [70, 0])
+  const chaosX2 = useTransform(progress, [win.start, win.start + span * 0.34], [90, 0])
+  const chaosY2 = useTransform(progress, [win.start, win.start + span * 0.34], [-70, 0])
+  const chaosY3 = useTransform(progress, [win.start, win.start + span * 0.34], [90, 0])
+
+  const scannerY = useTransform(progress, [win.start + span * 0.22, win.start + span * 0.44], ['-10%', '110%'])
+  const scannerOp = useTransform(
+    progress,
+    [win.start + span * 0.22, win.start + span * 0.33, win.start + span * 0.44],
+    [0, 1, 0]
+  )
+
+  const planOp = useTransform(progress, [win.start + span * 0.32, win.start + span * 0.46], [0, 1])
+  const planY = useTransform(progress, [win.start + span * 0.32, win.start + span * 0.46], [24, 0])
+
+  return (
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-10 px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      <div className="text-center mb-5 md:mb-7">
+        <h2 className="font-heading text-3xl sm:text-4xl md:text-6xl font-black text-white tracking-tight drop-shadow-2xl">
+          {copy.studyPlan.titlePrefix}{' '}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-400">
+            {copy.studyPlan.titleAccent}
+          </span>
+        </h2>
+        <p className="text-sm md:text-lg text-slate-300 mt-2 font-medium max-w-2xl mx-auto">
+          {copy.studyPlan.subtitlePrefix}{' '}
+          <span className="text-cyan-300 font-bold">{copy.studyPlan.subtitleHighlight}</span>{' '}
+          {copy.studyPlan.subtitleSuffix}
+        </p>
+      </div>
+
+      <div className="relative w-full max-w-2xl h-[380px] sm:h-[410px] flex items-center justify-center">
+        {/* Chaos chips (legible high-contrast badges before scan) */}
+        <motion.div className="absolute inset-0 flex items-center justify-center" style={{ opacity: chaosOp }}>
+          <motion.div
+            className="absolute px-4 py-2.5 bg-rose-500/20 border border-rose-400/50 text-rose-200 font-bold text-sm md:text-base rounded-2xl shadow-lg backdrop-blur-md"
+            style={{ x: chaosX1, y: chaosY1, rotate: -10 }}
+          >
+            {copy.studyPlan.chaos[0]}
+          </motion.div>
+          <motion.div
+            className="absolute px-4 py-2.5 bg-purple-500/20 border border-purple-400/50 text-purple-200 font-bold text-sm md:text-base rounded-2xl shadow-lg backdrop-blur-md"
+            style={{ x: chaosX2, y: chaosY2, rotate: 12 }}
+          >
+            {copy.studyPlan.chaos[1]}
+          </motion.div>
+          <motion.div
+            className="absolute px-4 py-2.5 bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold text-sm md:text-base rounded-2xl shadow-lg backdrop-blur-md"
+            style={{ y: chaosY3, rotate: -4 }}
+          >
+            {copy.studyPlan.chaos[2]}
+          </motion.div>
+        </motion.div>
+
+        {/* Scanner Beam */}
+        <motion.div
+          className="absolute left-0 right-0 h-8 bg-gradient-to-b from-transparent via-cyan-400/80 to-transparent blur-md z-50 rounded-full"
+          style={{
+            top: scannerY,
+            opacity: scannerOp,
+            boxShadow: '0 0 60px 16px rgba(34,211,238,0.45)',
+          }}
+        />
+
+        {/* Structured Timeline Card */}
+        <motion.div
+          className="relative w-full flex flex-col gap-3.5 bg-slate-900/85 backdrop-blur-2xl border border-cyan-400/30 rounded-3xl p-4 sm:p-6 shadow-[0_20px_70px_rgba(34,211,238,0.16)]"
+          style={{ opacity: planOp, y: planY }}
+        >
+          <div className="flex justify-between items-center border-b border-white/10 pb-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30 shrink-0">
+                <Sparkles className="w-4 h-4 text-white" />
+              </div>
+              <div>
+                <h3 className="text-base md:text-lg font-bold text-white leading-tight">
+                  {copy.studyPlan.cardTitle}
+                </h3>
+                <p className="text-xs text-cyan-300 font-medium">{copy.studyPlan.cardSubtitle}</p>
+              </div>
+            </div>
+            <div className="bg-emerald-500/20 text-emerald-300 px-3 py-1 rounded-full font-bold border border-emerald-400/30 flex items-center gap-1.5 text-xs shrink-0">
+              <CheckSquare className="w-3.5 h-3.5" /> {copy.studyPlan.readyBadge}
+            </div>
+          </div>
+
+          <div className="relative flex flex-col gap-2.5 pl-3 sm:pl-5">
+            <div className="absolute left-[18px] sm:left-[26px] top-4 bottom-4 w-0.5 bg-gradient-to-b from-cyan-400 via-purple-400 to-emerald-400 opacity-40" />
+            {copy.studyPlan.plans.map((plan, i) => (
+              <StudyPlanRow
+                key={plan.time}
+                plan={plan}
+                styleMeta={PLAN_STYLES[i]}
+                index={i}
+                progress={progress}
+                win={win}
+              />
             ))}
           </div>
         </motion.div>
@@ -385,474 +587,1008 @@ const StudyPlanScene = ({ progress }) => {
   )
 }
 
-// --- Scene 6: Matrix (Assignments) (0.35 - 0.42) ---
-const MatrixScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.35, 0.37, 0.41, 0.42], [0, 1, 1, 0])
-  const scale = useTransform(progress, [0.35, 0.42], [0.8, 1.1])
-  const rotateX = useTransform(progress, [0.35, 0.42], [20, -10]) 
-
-  const assignments = [
-    { title: "React Architecture", due: "Due Today", stat: "Urgent", color: "from-rose-500 to-red-600" },
-    { title: "Database Systems", due: "Due Tomorrow", stat: "Pending", color: "from-amber-400 to-orange-500" },
-    { title: "Ethics Essay", due: "Due In 3 Days", stat: "Drafting", color: "from-blue-400 to-indigo-500" },
-    { title: "ML Model", due: "Due Next Week", stat: "Testing", color: "from-fuchsia-500 to-purple-600" },
-    { title: "UI Design", due: "Due Next Week", stat: "Completed", color: "from-emerald-400 to-teal-500" },
-    { title: "Physics Lab", due: "Due Next Month", stat: "Not Started", color: "from-slate-400 to-slate-600" },
-  ]
+// ============================================================================
+// Scene 6: Matrix Deadlines (index 5) — Fixed readable flip angles!
+// ============================================================================
+function DeadlineCard({ item, index, progress, win }) {
+  const span = win.holdEnd - win.start
+  const cardStart = win.start + index * span * 0.055
+  const cardEnd = Math.min(win.holdEnd - span * 0.2, cardStart + span * 0.24)
+  const rotateX = useTransform(progress, [cardStart, cardEnd], [28, 0])
+  const opacity = useTransform(progress, [cardStart, cardEnd], [0, 1])
+  const y = useTransform(progress, [cardStart, cardEnd], [24, 0])
 
   return (
-    <motion.div className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none px-4 pb-12" style={{ opacity }}>
-      <div className="text-center mb-10 md:mb-16">
-        <h2 className="text-4xl md:text-6xl lg:text-7xl font-black text-slate-900 dark:text-white tracking-tight drop-shadow-lg leading-tight">
-          Crush Every <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-500 drop-shadow-xl">Deadline.</span>
+    <motion.div
+      className={`min-h-[104px] sm:min-h-[124px] md:min-h-[144px] rounded-2xl md:rounded-3xl bg-gradient-to-br ${item.color} p-4 md:p-5 flex flex-col justify-between text-white shadow-xl border border-white/25`}
+      style={{ rotateX, opacity, y, transformStyle: 'preserve-3d' }}
+    >
+      <div className="flex justify-between items-start gap-2">
+        <span className="px-2.5 py-0.5 rounded-full bg-black/25 backdrop-blur-md text-[11px] md:text-xs font-bold tracking-wide">
+          {item.stat}
+        </span>
+        <CheckSquare className="w-4 h-4 md:w-5 md:h-5 text-white/80 shrink-0" />
+      </div>
+      <div>
+        <h3 className="text-base sm:text-lg md:text-xl font-bold leading-snug">{item.title}</h3>
+        <p className="text-white/90 font-medium text-xs md:text-sm mt-0.5">{item.due}</p>
+      </div>
+    </motion.div>
+  )
+}
+
+function MatrixScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+  const gridRotateX = useTransform(progress, [win.start, win.enterEnd, win.holdEnd], [8, 0, 0])
+  const gridScale = useTransform(progress, [win.start, win.enterEnd, win.holdEnd], [0.94, 1, 1.02])
+
+  return (
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-10 px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      <div className="text-center mb-5 md:mb-8">
+        <h2 className="font-heading text-3xl sm:text-4xl md:text-6xl font-black text-white tracking-tight drop-shadow-lg leading-tight">
+          {copy.matrix.titleLine1}{' '}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">
+            {copy.matrix.titleAccent}
+          </span>
         </h2>
+        <p className="text-sm md:text-lg text-slate-300 font-medium mt-2">{copy.matrix.subtitle}</p>
       </div>
 
-      <motion.div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-6 w-full max-w-6xl" style={{ scale, rotateX, perspective: 1200 }}>
-        {assignments.map((item, i) => {
-          const flip = useTransform(progress, [0.35 + (i * 0.008), 0.38 + (i * 0.008)], [90, 0])
-
-          return (
-            <motion.div 
-              key={i} 
-              className={`h-32 md:h-40 rounded-3xl bg-gradient-to-br ${item.color} p-4 md:p-6 flex flex-col justify-between text-white shadow-2xl border border-white/30`}
-              style={{ rotateX: flip, transformStyle: "preserve-3d" }}
-            >
-              <div className="flex justify-between items-start">
-                <span className="px-3 md:px-4 py-1 rounded-full bg-black/20 backdrop-blur-md text-xs md:text-sm font-bold tracking-wide shadow-inner">
-                  {item.stat}
-                </span>
-                <CheckSquare className="w-5 h-5 md:w-6 md:h-6 text-white/70" />
-              </div>
-              <div>
-                <h3 className="text-xl md:text-2xl font-bold drop-shadow-md">{item.title}</h3>
-                <p className="text-white/80 font-medium text-xs md:text-sm mt-1">{item.due}</p>
-              </div>
-            </motion.div>
-          )
-        })}
+      <motion.div
+        className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 md:gap-5 w-full max-w-5xl [perspective:1200px]"
+        style={{ rotateX: gridRotateX, scale: gridScale }}
+      >
+        {copy.matrix.assignments.map((item, i) => (
+          <DeadlineCard key={item.title} item={item} index={i} progress={progress} win={win} />
+        ))}
       </motion.div>
     </motion.div>
   )
 }
 
-// --- Scene 7: Exams Countdown (0.42 - 0.50) ---
-const ExamsScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.42, 0.44, 0.48, 0.50], [0, 1, 1, 0])
-  const ringScale = useTransform(progress, [0.42, 0.50], [0.5, 1.5])
-  
-  const yLeft = useTransform(progress, [0.42, 0.50], ['50vh', '-50vh'])
-  const yRight = useTransform(progress, [0.42, 0.50], ['-50vh', '50vh'])
+// ============================================================================
+// Scene 7: Exams Countdown (index 6) — Safe vertical travel + mobile cards!
+// ============================================================================
+function ExamsScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+  const ringScale = useTransform(progress, [win.start, win.end], [0.82, 1.18])
+  const centerScale = useTransform(progress, [win.start, win.enterEnd, win.holdEnd], [0.9, 1, 1.06])
+  const yLeft = useTransform(progress, [win.start, win.end], ['12vh', '-12vh'])
+  const yRight = useTransform(progress, [win.start, win.end], ['-12vh', '12vh'])
 
   return (
-    <motion.div className="absolute inset-0 flex items-center justify-center z-40 pointer-events-none overflow-hidden" style={{ opacity }}>
-      {/* Massive Glowing Ring */}
-      <motion.div 
-        className="absolute w-[320px] sm:w-[400px] md:w-[800px] h-[320px] sm:h-[400px] md:h-[800px] rounded-full border-[10px] md:border-[20px] border-rose-500/30 shadow-[0_0_150px_rgba(244,63,94,0.4)] flex items-center justify-center"
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-10 px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      {/* Glowing Ring */}
+      <motion.div
+        className="absolute w-[300px] sm:w-[420px] md:w-[620px] h-[300px] sm:h-[420px] md:h-[620px] rounded-full border-[10px] md:border-[16px] border-rose-500/25 shadow-[0_0_120px_rgba(244,63,94,0.3)] flex items-center justify-center"
         style={{ scale: ringScale }}
       >
-        <div className="w-[90%] h-[90%] rounded-full border-[2px] border-rose-400/50 border-dashed animate-[spin_20s_linear_infinite]" />
+        <div className="w-[88%] h-[88%] rounded-full border-2 border-rose-400/45 border-dashed animate-[spin_24s_linear_infinite]" />
       </motion.div>
 
-      <motion.div className="absolute left-10 md:left-32 z-20 hidden md:block" style={{ y: yLeft }}>
-        <GlassPanel className="p-6 bg-slate-900/90 border-rose-500/30 shadow-[0_20px_50px_rgba(244,63,94,0.2)]">
-          <p className="text-rose-400 font-bold mb-2 uppercase tracking-widest text-sm">Location</p>
-          <h3 className="text-3xl text-white font-black">Main Hall</h3>
-          <p className="text-slate-400 mt-2 text-sm">Seat B42</p>
+      {/* Desktop Left & Right Cards (clamped away from navbar) */}
+      <motion.div className="absolute left-8 xl:left-24 z-20 hidden lg:block" style={{ y: yLeft }}>
+        <GlassPanel className="p-5 bg-slate-900/90 border-rose-500/30 shadow-[0_18px_40px_rgba(244,63,94,0.2)]">
+          <p className="text-rose-400 font-bold mb-1 uppercase tracking-widest text-xs">
+            {copy.exams.locationLabel}
+          </p>
+          <h3 className="text-2xl text-white font-black">{copy.exams.locationValue}</h3>
+          <p className="text-slate-300 mt-1 text-sm">{copy.exams.locationSub}</p>
         </GlassPanel>
       </motion.div>
 
-      <motion.div className="absolute right-10 md:right-32 z-20 hidden md:block" style={{ y: yRight }}>
-        <GlassPanel className="p-6 bg-slate-900/90 border-rose-500/30 shadow-[0_20px_50px_rgba(244,63,94,0.2)]">
-          <p className="text-rose-400 font-bold mb-2 uppercase tracking-widest text-sm">Weightage</p>
-          <h3 className="text-4xl text-white font-black">40%</h3>
-          <p className="text-slate-400 mt-2 text-sm">Final Grade</p>
+      <motion.div className="absolute right-28 xl:right-36 z-20 hidden lg:block" style={{ y: yRight }}>
+        <GlassPanel className="p-5 bg-slate-900/90 border-rose-500/30 shadow-[0_18px_40px_rgba(244,63,94,0.2)]">
+          <p className="text-rose-400 font-bold mb-1 uppercase tracking-widest text-xs">
+            {copy.exams.weightageLabel}
+          </p>
+          <h3 className="text-3xl text-white font-black">{copy.exams.weightageValue}</h3>
+          <p className="text-slate-300 mt-1 text-sm">{copy.exams.weightageSub}</p>
         </GlassPanel>
       </motion.div>
 
-      <motion.div className="relative z-10 text-center" style={{ scale: useTransform(progress, [0.42, 0.50], [0.8, 1.2]) }}>
-        <GraduationCap className="w-16 h-16 md:w-24 md:h-24 mx-auto text-rose-500 mb-6 drop-shadow-[0_0_30px_rgba(244,63,94,0.8)]" />
-        <h2 className="text-5xl md:text-8xl font-black text-slate-900 dark:text-white tracking-tighter drop-shadow-2xl">
-          02<span className="text-rose-500 animate-pulse">:</span>14<span className="text-rose-500 animate-pulse">:</span>59
+      <motion.div className="relative z-10 text-center" style={{ scale: centerScale }}>
+        <GraduationCap className="w-14 h-14 md:w-20 md:h-20 mx-auto text-rose-400 mb-4 drop-shadow-[0_0_24px_rgba(244,63,94,0.75)]" />
+        <h2 className="font-heading text-5xl sm:text-6xl md:text-8xl font-black text-white tracking-tighter drop-shadow-2xl tabular-nums">
+          02<span className="text-rose-500 animate-pulse">:</span>14
+          <span className="text-rose-500 animate-pulse">:</span>59
         </h2>
-        <p className="text-xl md:text-3xl text-rose-500 dark:text-rose-200 mt-4 font-bold tracking-widest uppercase">Advanced Calculus</p>
-        <p className="text-rose-600 dark:text-rose-400/80 mt-2 text-base md:text-lg font-medium">Be Ready.</p>
+        <p className="text-lg sm:text-xl md:text-2xl text-rose-200 mt-3 font-bold tracking-widest uppercase">
+          {copy.exams.course}
+        </p>
+        <p className="text-rose-300/90 mt-1.5 text-sm md:text-base font-medium">{copy.exams.tagline}</p>
+
+        {/* Mobile / Tablet Inline Details */}
+        <div className="mt-6 flex items-center justify-center gap-3 lg:hidden">
+          <div className="rounded-2xl bg-slate-900/85 border border-rose-500/30 px-4 py-2.5 text-left backdrop-blur-md">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-400">
+              {copy.exams.locationLabel}
+            </p>
+            <p className="text-sm font-bold text-white">
+              {copy.exams.locationValue} · {copy.exams.locationSub}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-slate-900/85 border border-rose-500/30 px-4 py-2.5 text-left backdrop-blur-md">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-400">
+              {copy.exams.weightageLabel}
+            </p>
+            <p className="text-sm font-bold text-white">
+              {copy.exams.weightageValue} · {copy.exams.weightageSub}
+            </p>
+          </div>
+        </div>
       </motion.div>
     </motion.div>
   )
 }
 
-// --- Scene 8: Reminders Storm (0.50 - 0.58) ---
-const RemindersScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.50, 0.52, 0.56, 0.58], [0, 1, 1, 0])
-  const textScale = useTransform(progress, [0.50, 0.58], [0.8, 1])
+// ============================================================================
+// Scene 8: Reminders Storm (index 7) — Peripheral lanes + protected headline!
+// ============================================================================
+const NOTE_PALETTE = [
+  'bg-amber-300 text-amber-950',
+  'bg-rose-300 text-rose-950',
+  'bg-emerald-300 text-emerald-950',
+  'bg-cyan-300 text-cyan-950',
+  'bg-fuchsia-300 text-fuchsia-950',
+  'bg-indigo-300 text-indigo-950',
+]
 
-  // Increase the number of reminders for a denser storm
-  const reminders = Array.from({ length: 24 }).map((_, i) => {
-    // Use index for deterministic pseudo-random distribution
-    const rand1 = Math.abs(Math.sin(i * 12.9898)) % 1;
-    const rand2 = Math.abs(Math.cos(i * 78.233)) % 1;
-    const rand3 = Math.abs(Math.sin(i * 45.123)) % 1;
-    const rand4 = Math.abs(Math.cos(i * 93.412)) % 1;
-
-    // Distribute evenly across 3 horizontal columns: left, center, right to fill the screen
-    const col = i % 3;
-    let baseLeft;
-    if (col === 0) baseLeft = 5 + rand1 * 25; // 5% to 30% (Left)
-    else if (col === 1) baseLeft = 35 + rand1 * 30; // 35% to 65% (Center)
-    else baseLeft = 70 + rand1 * 25; // 70% to 95% (Right)
-
-    return {
-      left: baseLeft, 
-      yCenter: -10 - rand2 * 70, // Float higher or lower: -10vh to -80vh
-      rotate: (rand3 - 0.5) * 100, // Varied rotations
-      depth: rand4 * 1.5 + 0.5, // 0.5 to 2.0 depth for parallax effect
-      color: ['bg-amber-300 text-amber-900', 'bg-rose-300 text-rose-900', 'bg-emerald-300 text-emerald-900', 'bg-cyan-300 text-cyan-900', 'bg-fuchsia-300 text-fuchsia-900', 'bg-indigo-300 text-indigo-900'][i % 6],
-      text: ['Buy groceries', 'Email professor', 'Pay rent', 'Call mom', 'Read chapter 3', 'Submit form', 'Gym @ 6PM', 'Doctor appt', 'Project due', 'Water plants'][i % 10]
-    }
-  })
+function StickyNoteItem({ note, progress, win }) {
+  const y = useTransform(progress, [win.start, win.end], [note.yStart, note.yEnd])
+  const opacity = useTransform(
+    progress,
+    [win.start, win.enterEnd, win.holdEnd, win.end],
+    [0, 0.92, 0.92, 0]
+  )
 
   return (
-    <motion.div className="absolute inset-0 z-40 pointer-events-none overflow-hidden" style={{ opacity }}>
-      <motion.div className="absolute top-12 md:top-20 inset-x-0 text-center z-50 px-4" style={{ scale: textScale }}>
-        <h2 className="text-4xl md:text-7xl font-black text-slate-900 dark:text-white tracking-tight drop-shadow-2xl leading-[1.1]">
-          Never Forget <br/>A Single <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-rose-500">Detail.</span>
+    <motion.div
+      className={`absolute bottom-0 w-24 sm:w-28 md:w-36 aspect-square ${note.color} p-2.5 md:p-4 shadow-xl flex flex-col justify-between rounded-bl-xl rounded-tr-md will-change-transform`}
+      style={{
+        left: `${note.left}%`,
+        y,
+        rotate: note.rotate,
+        scale: note.scale,
+        opacity,
+        zIndex: note.zIndex,
+      }}
+    >
+      <div className="w-full h-2.5 md:h-3 bg-black/10 absolute top-0 left-0" />
+      <p className="font-bold text-xs sm:text-sm md:text-base mt-2 leading-tight">{note.text}</p>
+      <div className="w-4 h-4 md:w-5 md:h-5 rounded-full border-2 border-current opacity-35 self-end" />
+    </motion.div>
+  )
+}
+
+function RemindersScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+  const textScale = useTransform(progress, [win.start, win.enterEnd, win.holdEnd], [0.92, 1, 1.03])
+
+  // Place sticky notes along left/right framing lanes so they frame (not obliterate) the centered headline
+  const notes = useMemo(() => {
+    return copy.reminders.notes.map((text, i) => {
+      const rand1 = Math.abs(Math.sin(i * 12.9898 + 1.2)) % 1
+      const rand2 = Math.abs(Math.cos(i * 78.233 + 0.7)) % 1
+      const rand3 = Math.abs(Math.sin(i * 45.123 + 2.1)) % 1
+
+      // Alternate outer-left, inner-left, inner-right, outer-right; keep center band lighter
+      const lane = i % 4
+      let left
+      if (lane === 0) left = 3 + rand1 * 12
+      else if (lane === 1) left = 16 + rand1 * 12
+      else if (lane === 2) left = 68 + rand1 * 12
+      else left = 80 + rand1 * 12
+
+      const depth = 0.8 + rand2 * 0.32
+      const staggerOffset = (i - 8) * 58
+      return {
+        id: i,
+        text,
+        left,
+        rotate: (rand3 - 0.5) * 34,
+        scale: depth,
+        zIndex: Math.round(depth * 10),
+        color: NOTE_PALETTE[i % NOTE_PALETTE.length],
+        yStart: 640 + staggerOffset,
+        yEnd: -740 + staggerOffset,
+      }
+    })
+  }, [copy.reminders.notes])
+
+  return (
+    <motion.div
+      className="absolute inset-0 z-40 pointer-events-none flex items-center justify-center overflow-hidden"
+      style={{ opacity }}
+    >
+      {notes.map((note) => (
+        <StickyNoteItem key={note.id} note={note} progress={progress} win={win} />
+      ))}
+
+      {/* Protected Headline Card above notes so text is 100% crisp */}
+      <motion.div
+        className="relative z-50 text-center px-6 py-6 md:px-10 md:py-8 mx-4 rounded-3xl bg-slate-950/75 backdrop-blur-xl border border-white/15 shadow-[0_24px_80px_rgba(0,0,0,0.65)] max-w-xl"
+        style={{ scale: textScale }}
+      >
+        <h2 className="font-heading text-3xl sm:text-5xl md:text-6xl font-black text-white tracking-tight leading-[1.1]">
+          {copy.reminders.titleLine1}
+          <br />
+          {copy.reminders.titleLine2Prefix}{' '}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-rose-400">
+            {copy.reminders.titleAccent}
+          </span>
         </h2>
       </motion.div>
+    </motion.div>
+  )
+}
 
-      {reminders.map((rem, i) => {
-        // Smooth continuous linear scroll upward with varying start positions
-        const verticalOffset = rem.yCenter * 15;
-        const parallaxSpeed = rem.depth * 400;
-        const yStart = 1500 + verticalOffset + parallaxSpeed;
-        const yEnd = -1500 + verticalOffset - parallaxSpeed;
-        const y = useTransform(progress, [0.50, 0.58], [yStart, yEnd]);
-        
-        const noteOpacity = useTransform(progress, [0.50, 0.51, 0.56, 0.58], [0, 1, 1, 0])
+// ============================================================================
+// Scene 9: Focus Mode (index 8) — Deterministic memoized particles + ring!
+// ============================================================================
+const FOCUS_PARTICLES = Array.from({ length: 32 }, (_, i) => {
+  const angle = (i / 32) * Math.PI * 2 + (i % 3) * 0.14
+  const radius = 380 + (i % 5) * 95
+  return {
+    id: i,
+    startX: Math.cos(angle) * radius,
+    startY: Math.sin(angle) * radius,
+  }
+})
 
-        return (
-          <motion.div
+function FocusParticle({ particle, progress, win }) {
+  const convergeEnd = win.start + (win.holdEnd - win.start) * 0.72
+  const x = useTransform(progress, [win.start, convergeEnd], [particle.startX, 0])
+  const y = useTransform(progress, [win.start, convergeEnd], [particle.startY, 0])
+  const opacity = useTransform(progress, [win.start, convergeEnd], [0.85, 0])
+
+  return (
+    <motion.div
+      className="absolute w-1.5 h-1.5 bg-white rounded-full"
+      style={{ x, y, opacity }}
+    />
+  )
+}
+
+function FocusScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+  const timerScale = useTransform(progress, [win.start, win.enterEnd, win.holdEnd], [0.86, 1, 1.06])
+  const ringDashOffset = useTransform(progress, [win.start, win.holdEnd], [565, 110])
+
+  return (
+    <motion.div
+      className="absolute inset-0 flex items-center justify-center z-40 pointer-events-none px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      {FOCUS_PARTICLES.map((p) => (
+        <FocusParticle key={p.id} particle={p} progress={progress} win={win} />
+      ))}
+
+      <motion.div className="relative flex flex-col items-center justify-center" style={{ scale: timerScale }}>
+        <svg className="w-64 h-64 sm:w-80 sm:h-80 md:w-96 md:h-96 -rotate-90" viewBox="0 0 200 200">
+          <circle
+            cx="100"
+            cy="100"
+            r="90"
+            fill="none"
+            stroke="rgba(255,255,255,0.1)"
+            strokeWidth="4"
+          />
+          <motion.circle
+            cx="100"
+            cy="100"
+            r="90"
+            fill="none"
+            stroke="url(#focusRingGrad)"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+            strokeDasharray="565.48"
+            style={{ strokeDashoffset: ringDashOffset }}
+          />
+          <defs>
+            <linearGradient id="focusRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#60a5fa" />
+              <stop offset="100%" stopColor="#a855f7" />
+            </linearGradient>
+          </defs>
+        </svg>
+
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+          <h2 className="font-heading text-5xl sm:text-6xl md:text-7xl font-black text-white tracking-tighter tabular-nums drop-shadow-[0_0_32px_rgba(255,255,255,0.45)]">
+            25:00
+          </h2>
+          <p className="text-sm sm:text-base md:text-lg text-slate-300 mt-2 tracking-[0.28em] uppercase font-bold">
+            {copy.focus.label}
+          </p>
+          <p className="text-xs text-slate-400 mt-1.5 max-w-[180px]">{copy.focus.sublabel}</p>
+        </div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+// ============================================================================
+// Scene 10: Knowledge Base (index 9) — Responsive coordinates (no mobile clip)
+// ============================================================================
+const KNOWLEDGE_OFFSETS = [
+  { x: -1, y: -0.78 },
+  { x: 1, y: -0.68 },
+  { x: -0.92, y: 0.82 },
+  { x: 0.92, y: 0.78 },
+]
+
+function KnowledgeEdge({ offset, radius, spread }) {
+  const x2 = useTransform(spread, (s) => `calc(50% + ${Math.round(offset.x * radius * s)}px)`)
+  const y2 = useTransform(spread, (s) => `calc(50% + ${Math.round(offset.y * radius * s)}px)`)
+  return (
+    <g>
+      <motion.line
+        x1="50%"
+        y1="50%"
+        x2={x2}
+        y2={y2}
+        stroke="rgba(168,85,247,0.45)"
+        strokeWidth="4"
+        strokeDasharray="6 6"
+      />
+      <motion.line
+        x1="50%"
+        y1="50%"
+        x2={x2}
+        y2={y2}
+        stroke="rgba(216,180,254,0.9)"
+        strokeWidth="2"
+        strokeDasharray="6 6"
+      />
+    </g>
+  )
+}
+
+function KnowledgeNode({ label, offset, radius, spread }) {
+  const x = useTransform(spread, (s) => offset.x * radius * s)
+  const y = useTransform(spread, (s) => offset.y * radius * s)
+
+  return (
+    <motion.div className="absolute flex flex-col items-center" style={{ x, y }}>
+      <div className="w-12 h-12 md:w-16 md:h-16 rounded-full bg-slate-900/85 border border-purple-400/80 shadow-[0_0_24px_rgba(168,85,247,0.65)] backdrop-blur-md flex items-center justify-center">
+        <BookOpen className="w-5 h-5 md:w-7 md:h-7 text-purple-300" />
+      </div>
+      <span className="text-xs md:text-sm text-white font-bold mt-2 bg-slate-950/90 px-3 py-1 rounded-full border border-purple-400/35 whitespace-nowrap shadow-md">
+        {label}
+      </span>
+    </motion.div>
+  )
+}
+
+function KnowledgeScene({ progress, win, copy, isCompact }) {
+  const opacity = useSceneOpacity(progress, win)
+  const spread = useTransform(progress, [win.start, win.enterEnd, win.holdEnd], [0.55, 1, 1.15])
+  const coreScale = useTransform(progress, [win.start, win.holdEnd], [0.9, 1.45])
+  const radius = isCompact ? 105 : 185
+
+  return (
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-between z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-10 px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      <div className="text-center z-50">
+        <h2 className="font-heading text-3xl sm:text-4xl md:text-6xl font-black text-white drop-shadow-lg">
+          {copy.knowledge.titlePrefix}{' '}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-indigo-400">
+            {copy.knowledge.titleAccent}
+          </span>
+        </h2>
+        <p className="text-sm md:text-lg text-slate-300 mt-2 font-medium max-w-xl mx-auto">
+          {copy.knowledge.subtitle}
+        </p>
+      </div>
+
+      <div className="relative flex-1 w-full max-w-4xl flex items-center justify-center">
+        <motion.div
+          className="absolute w-20 h-20 md:w-28 md:h-28 bg-purple-600/80 rounded-full blur-[32px] shadow-[0_0_80px_rgba(147,51,234,0.9)]"
+          style={{ scale: coreScale }}
+        />
+        <div className="relative z-10 w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-600 border border-white/25 shadow-xl flex items-center justify-center">
+          <Sparkles className="w-7 h-7 text-white" />
+        </div>
+
+        <svg className="absolute inset-0 w-full h-full pointer-events-none">
+          {KNOWLEDGE_OFFSETS.map((offset, i) => (
+            <KnowledgeEdge key={i} offset={offset} radius={radius} spread={spread} />
+          ))}
+        </svg>
+
+        {copy.knowledge.nodes.map((label, i) => (
+          <KnowledgeNode
+            key={label}
+            label={label}
+            offset={KNOWLEDGE_OFFSETS[i]}
+            radius={radius}
+            spread={spread}
+          />
+        ))}
+      </div>
+    </motion.div>
+  )
+}
+
+// ============================================================================
+// Scene 11: Analytics Cityscape (index 10)
+// ============================================================================
+const BAR_HEIGHTS = [18, 28, 42, 56, 70, 84, 100]
+
+function AnalyticsBar({ heightPct, label, index, progress, win }) {
+  const span = win.holdEnd - win.start
+  const barStart = win.start + index * span * 0.045
+  const barEnd = Math.min(win.holdEnd - span * 0.15, barStart + span * 0.28)
+  const height = useTransform(progress, [barStart, barEnd], ['0%', `${heightPct}%`])
+
+  return (
+    <div className="flex flex-col items-center justify-end h-full flex-1 max-w-[76px]">
+      <div className="w-full flex-1 flex items-end justify-center relative">
+        <motion.div
+          className="w-full bg-gradient-to-t from-emerald-950 via-emerald-600 to-emerald-400 rounded-t-xl border-t-2 border-l-2 border-emerald-300/80 shadow-[0_0_32px_rgba(16,185,129,0.35)] relative"
+          style={{ height }}
+        >
+          {heightPct === 100 && (
+            <div className="absolute -top-11 md:-top-12 left-1/2 -translate-x-1/2 bg-emerald-500 text-white font-black text-sm sm:text-lg md:text-2xl px-3 md:px-4 py-1 rounded-full shadow-[0_0_30px_rgba(16,185,129,0.9)] border-2 border-emerald-200 whitespace-nowrap">
+              A+
+            </div>
+          )}
+        </motion.div>
+      </div>
+      <span className="mt-2.5 text-[11px] md:text-xs font-semibold text-emerald-200/80">{label}</span>
+    </div>
+  )
+}
+
+function AnalyticsScene({ progress, win, copy }) {
+  const opacity = useSceneOpacity(progress, win)
+
+  return (
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-between z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-12 px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      <div className="text-center z-50">
+        <h2 className="font-heading text-3xl sm:text-4xl md:text-6xl font-black text-white drop-shadow-lg">
+          {copy.analytics.titlePrefix}{' '}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">
+            {copy.analytics.titleAccent}
+          </span>
+        </h2>
+        <p className="text-sm md:text-lg text-slate-300 mt-2 font-medium max-w-xl mx-auto">
+          {copy.analytics.subtitle}
+        </p>
+      </div>
+
+      <div className="w-full h-[42vh] sm:h-[46vh] max-w-4xl flex items-end justify-center gap-2.5 sm:gap-4 md:gap-7 px-2 sm:px-6 pb-4 pt-14 border-b-2 border-emerald-500/35">
+        {BAR_HEIGHTS.map((h, i) => (
+          <AnalyticsBar
             key={i}
-            className={`absolute bottom-0 w-24 md:w-40 aspect-square ${rem.color} p-3 md:p-5 shadow-lg flex flex-col justify-between rounded-bl-xl rounded-tr-md will-change-transform`}
-            style={{ 
-              left: `${rem.left}%`, 
-              y, 
-              rotate: rem.rotate,
-              scale: rem.depth,
-              opacity: noteOpacity,
-              zIndex: Math.round(rem.depth * 10)
-            }}
-          >
-            <div className="w-full h-3 md:h-4 bg-black/10 absolute top-0 left-0" />
-            <p className="font-bold text-sm md:text-xl mt-3 md:mt-4 leading-tight">{rem.text}</p>
-            <div className="w-5 h-5 md:w-6 md:h-6 rounded-full border-2 border-current opacity-30 self-end" />
-          </motion.div>
-        )
-      })}
+            heightPct={h}
+            label={copy.analytics.barLabels[i]}
+            index={i}
+            progress={progress}
+            win={win}
+          />
+        ))}
+      </div>
     </motion.div>
   )
 }
 
+// ============================================================================
+// Scene 12: Settings Control Room (index 11) — GENUINELY INTERACTIVE!
+// ============================================================================
+const THEME_SWATCHES = [
+  { id: 'pink', label: 'Rose', dot: 'bg-rose-500', core: 'from-rose-500 to-pink-600', ring: 'border-rose-400', shadow: 'rgba(244,63,94,0.6)' },
+  { id: 'cyan', label: 'Cyan', dot: 'bg-cyan-500', core: 'from-cyan-500 to-blue-600', ring: 'border-cyan-400', shadow: 'rgba(6,182,212,0.6)' },
+  { id: 'green', label: 'Emerald', dot: 'bg-emerald-500', core: 'from-emerald-500 to-teal-600', ring: 'border-emerald-400', shadow: 'rgba(16,185,129,0.6)' },
+  { id: 'purple', label: 'Purple', dot: 'bg-purple-500', core: 'from-purple-500 to-indigo-600', ring: 'border-purple-400', shadow: 'rgba(168,85,247,0.6)' },
+]
 
-// --- Scene 9: Focus Mode (0.58 - 0.68) ---
-const FocusScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.58, 0.60, 0.66, 0.68], [0, 1, 1, 0])
-  const timerScale = useTransform(progress, [0.58, 0.68], [0.5, 1.2])
+function SettingsScene({ progress, win, copy, isActive }) {
+  const opacity = useSceneOpacity(progress, win, { isLast: true })
+  const explode = useTransform(progress, [win.start, win.enterEnd + 0.04], [0, 1])
+  const toggleX = useTransform(explode, [0, 1], [0, -10])
+  const toggleY = useTransform(explode, [0, 1], [16, 0])
+  const swatchX = useTransform(explode, [0, 1], [0, 10])
+  const swatchY = useTransform(explode, [0, 1], [-16, 0])
 
-  const particles = Array.from({length: 40}).map(() => {
-    const angle = (Math.random() * Math.PI * 2)
-    const radius = 1000
-    const startX = Math.cos(angle) * radius
-    const startY = Math.sin(angle) * radius
-    return { startX, startY }
+  const themeCtx = useTheme()
+  const [autoSync, setAutoSync] = useState(true)
+  const [selectedColor, setSelectedColor] = useState(() => {
+    const current = themeCtx?.accentColor
+    return THEME_SWATCHES.some((s) => s.id === current) ? current : 'cyan'
   })
 
+  const activeSwatch = THEME_SWATCHES.find((s) => s.id === selectedColor) || THEME_SWATCHES[1]
+
+  const handleSelectSwatch = (swatchId) => {
+    setSelectedColor(swatchId)
+    themeCtx?.setAccentColor?.(swatchId)
+  }
+
   return (
-    <motion.div className="absolute inset-0 flex items-center justify-center z-40 pointer-events-none bg-slate-900 dark:bg-black" style={{ opacity }}>
-      {particles.map((p, i) => {
-        const pX = useTransform(progress, [0.58, 0.64], [p.startX, 0])
-        const pY = useTransform(progress, [0.58, 0.64], [p.startY, 0])
-        const pOp = useTransform(progress, [0.58, 0.64], [1, 0])
-        return (
-          <motion.div key={i} className="absolute w-1 md:w-2 h-1 md:h-2 bg-white rounded-full blur-[1px]" style={{ x: pX, y: pY, opacity: pOp }} />
-        )
-      })}
-      
-      <motion.div className="text-center relative z-10" style={{ scale: timerScale }}>
-        <h2 className="text-6xl md:text-[10rem] font-black text-white tracking-tighter drop-shadow-[0_0_50px_rgba(255,255,255,0.8)]">
-          25:00
+    <motion.div
+      className="absolute inset-0 flex flex-col items-center justify-center z-40 pointer-events-none pt-24 md:pt-28 pb-20 lg:pb-10 px-4 overflow-hidden"
+      style={{ opacity }}
+    >
+      <div className="text-center z-50 mb-5 md:mb-8">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-cyan-300 mb-3">
+          <Sparkles className="w-3.5 h-3.5" />
+          {copy.settings.interactiveHint}
+        </span>
+        <h2 className="font-heading text-3xl sm:text-4xl md:text-6xl font-black text-white drop-shadow-lg">
+          {copy.settings.titlePrefix}{' '}
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">
+            {copy.settings.titleAccent}
+          </span>
         </h2>
-        <p className="text-lg md:text-2xl text-slate-400 mt-2 md:mt-4 tracking-[0.3em] md:tracking-[0.5em] uppercase font-bold">Deep Work</p>
-      </motion.div>
+        <p className="text-sm md:text-base text-slate-300 mt-2 font-medium max-w-xl mx-auto">
+          {copy.settings.subtitle}
+        </p>
+      </div>
+
+      <div className="relative w-full max-w-xl h-[340px] sm:h-[380px] md:h-[420px] flex items-center justify-center [perspective:1000px]">
+        {/* Isometric Base Plate */}
+        <div
+          className="absolute inset-4 bg-slate-800/70 backdrop-blur-xl border border-slate-600/70 rounded-3xl shadow-2xl pointer-events-none"
+          style={{ transform: 'rotateX(40deg) rotateZ(-16deg)' }}
+        />
+
+        {/* Central Spinning Core reacting to live swatch & sync state */}
+        <div
+          className="relative z-10 flex items-center justify-center pointer-events-none"
+          style={{ transform: 'rotateX(36deg) rotateZ(-16deg)' }}
+        >
+          <div className="w-32 h-32 md:w-44 md:h-44 rounded-full border-4 border-white/10 flex items-center justify-center relative">
+            <div
+              className={`absolute inset-0 rounded-full border-t-4 ${activeSwatch.ring} ${autoSync ? 'animate-[spin_4s_linear_infinite]' : ''}`}
+            />
+            <div
+              className={`absolute inset-4 rounded-full border-b-4 border-blue-400/80 ${autoSync ? 'animate-[spin_3s_linear_infinite_reverse]' : ''}`}
+            />
+            <div
+              className={`w-16 h-16 md:w-24 md:h-24 rounded-full bg-gradient-to-tr ${activeSwatch.core} flex items-center justify-center transition-all duration-300 ${autoSync ? 'animate-pulse' : 'opacity-65'}`}
+              style={{ boxShadow: `0 0 45px ${activeSwatch.shadow}` }}
+            >
+              <Zap className="text-white w-8 h-8 md:w-9 md:h-9" />
+            </div>
+          </div>
+        </div>
+
+        {/* Interactive Auto-Sync Toggle */}
+        <motion.button
+          type="button"
+          onClick={() => setAutoSync((v) => !v)}
+          aria-pressed={autoSync}
+          className={`absolute top-2 sm:top-6 left-1 sm:left-6 z-20 bg-slate-900/95 hover:bg-slate-800 p-3.5 sm:p-4 rounded-2xl border border-white/15 flex items-center gap-3 shadow-2xl transition-colors cursor-pointer ${isActive ? 'pointer-events-auto' : 'pointer-events-none'}`}
+          style={{ x: toggleX, y: toggleY }}
+        >
+          <Settings className={`w-5 h-5 ${autoSync ? 'text-cyan-400' : 'text-slate-500'}`} />
+          <div className="text-left">
+            <span className="block text-white font-bold text-sm leading-tight">{copy.settings.autoSync}</span>
+            <span className={`text-[11px] font-semibold ${autoSync ? 'text-emerald-400' : 'text-slate-400'}`}>
+              {autoSync ? copy.settings.synced : copy.settings.paused}
+            </span>
+          </div>
+          <div
+            className={`w-11 h-6 rounded-full relative ml-1 transition-colors duration-200 ${autoSync ? 'bg-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.5)]' : 'bg-slate-700'}`}
+          >
+            <div
+              className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all duration-200 ${autoSync ? 'left-6' : 'left-1'}`}
+            />
+          </div>
+        </motion.button>
+
+        {/* Interactive Theme Engine Picker */}
+        <motion.div
+          className={`absolute bottom-2 sm:bottom-6 right-1 sm:right-6 z-20 bg-slate-900/95 p-3.5 sm:p-4 rounded-2xl border border-white/15 flex flex-col gap-2.5 shadow-2xl ${isActive ? 'pointer-events-auto' : 'pointer-events-none'}`}
+          style={{ x: swatchX, y: swatchY }}
+        >
+          <span className="text-white font-bold text-xs sm:text-sm text-left">{copy.settings.themeEngine}</span>
+          <div className="flex gap-2.5">
+            {THEME_SWATCHES.map((swatch) => {
+              const selected = swatch.id === selectedColor
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  aria-label={`Select ${swatch.label} accent`}
+                  aria-pressed={selected}
+                  onClick={() => handleSelectSwatch(swatch.id)}
+                  className={`!min-h-[36px] !min-w-[36px] w-9 h-9 rounded-full ${swatch.dot} border-2 transition-transform cursor-pointer ${
+                    selected
+                      ? 'border-white scale-110 shadow-[0_0_16px_rgba(255,255,255,0.45)]'
+                      : 'border-transparent opacity-75 hover:opacity-100'
+                  }`}
+                />
+              )
+            })}
+          </div>
+        </motion.div>
+      </div>
     </motion.div>
   )
 }
 
-// --- Scene 10: Knowledge Base (0.68 - 0.76) ---
-const KnowledgeScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.68, 0.70, 0.74, 0.76], [0, 1, 1, 0])
-  const spread = useTransform(progress, [0.68, 0.76], [1, 1.8])
-  const coreScale = useTransform(progress, [0.68, 0.76], [1, 5])
-  
-  const nodes = [
-    {x: -120, y: -80, label: "Physics Notes"},
-    {x: 120, y: -60, label: "Blog"},
-    {x: -80, y: 120, label: "Code Snippets"},
-    {x: 100, y: 100, label: "Materials"}
+// ============================================================================
+// Scene 13: Grand Finale — Dedicated Normal-Flow Section (Zero Clipping / Zero Gap!)
+// ============================================================================
+function FinaleSection({ finaleRef, copy, hasSession }) {
+  return (
+    <section
+      ref={finaleRef}
+      className="relative min-h-[78dvh] w-full flex items-center justify-center px-5 py-24 overflow-hidden bg-gradient-to-b from-[#071126] via-[#0b132b] to-slate-950 border-t border-white/5"
+    >
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(59,130,246,0.16),_transparent_62%)]" />
+
+      <motion.div
+        initial={{ opacity: 0, y: 28 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.35 }}
+        transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+        className="text-center relative z-10 max-w-3xl mx-auto"
+      >
+        <h2 className="font-heading text-5xl sm:text-6xl md:text-8xl font-black text-white tracking-tight leading-[1.05] mb-5">
+          {copy.finale.titleLine1}
+          <br />
+          <span className="text-transparent bg-clip-text bg-gradient-to-r from-theme-400 via-blue-400 to-purple-400">
+            {copy.finale.titleAccent}
+          </span>
+        </h2>
+
+        <p className="text-base md:text-xl text-slate-300 font-medium max-w-xl mx-auto mb-9">
+          {copy.finale.subtitle}
+        </p>
+
+        <div className="flex flex-col items-center gap-4">
+          <Link
+            to={hasSession ? '/home' : '/register'}
+            className="px-8 md:px-10 py-4 md:py-5 bg-white text-slate-950 rounded-full font-black text-lg md:text-xl hover:scale-[1.03] active:scale-[0.99] transition-transform shadow-[0_0_45px_rgba(255,255,255,0.28)] inline-flex items-center gap-2.5"
+          >
+            {hasSession ? copy.finale.ctaDashboard : copy.finale.ctaStart}
+            <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
+          </Link>
+
+          {!hasSession && (
+            <Link
+              to="/login"
+              className="text-sm font-semibold text-slate-400 hover:text-white transition-colors"
+            >
+              {copy.finale.ctaSignIn}
+            </Link>
+          )}
+        </div>
+      </motion.div>
+    </section>
+  )
+}
+
+// ============================================================================
+// Reduced-Motion Accessible Fallback (Zero Scroll-Hijacking / Zero 3D Spin)
+// ============================================================================
+function ReducedMotionView({ copy, hasSession }) {
+  const sections = [
+    { title: `${copy.ecosystem.titleLine1} ${copy.ecosystem.titleAccent}`, desc: copy.ecosystem.subtitle },
+    { title: `${copy.waterfall.titlePrefix} ${copy.waterfall.titleAccent}`, desc: copy.waterfall.subtitle },
+    { title: `${copy.alerts.titlePrefix} ${copy.alerts.titleAccent}`, desc: copy.alerts.subtitle },
+    { title: `${copy.chat.titleLine1} ${copy.chat.titleAccent}`, desc: copy.chat.aiMsg },
+    { title: `${copy.studyPlan.titlePrefix} ${copy.studyPlan.titleAccent}`, desc: `${copy.studyPlan.subtitlePrefix} ${copy.studyPlan.subtitleHighlight} ${copy.studyPlan.subtitleSuffix}` },
+    { title: `${copy.matrix.titleLine1} ${copy.matrix.titleAccent}`, desc: copy.matrix.subtitle },
+    { title: copy.exams.course, desc: `${copy.exams.locationValue} · ${copy.exams.weightageValue} ${copy.exams.weightageSub}` },
+    { title: `${copy.reminders.titleLine1} ${copy.reminders.titleLine2Prefix} ${copy.reminders.titleAccent}`, desc: copy.reminders.notes.slice(0, 6).join(' · ') },
+    { title: `25:00 — ${copy.focus.label}`, desc: copy.focus.sublabel },
+    { title: `${copy.knowledge.titlePrefix} ${copy.knowledge.titleAccent}`, desc: copy.knowledge.subtitle },
+    { title: `${copy.analytics.titlePrefix} ${copy.analytics.titleAccent}`, desc: copy.analytics.subtitle },
+    { title: `${copy.settings.titlePrefix} ${copy.settings.titleAccent}`, desc: copy.settings.subtitle },
   ]
 
   return (
-    <motion.div className="absolute inset-0 flex items-center justify-center z-40 pointer-events-none overflow-hidden" style={{ opacity }}>
-      <div className="absolute top-12 md:top-20 text-center z-50 px-4">
-        <h2 className="text-4xl md:text-6xl font-black text-slate-900 dark:text-white drop-shadow-lg">
-          Connect Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-indigo-500">Mind.</span>
-        </h2>
-        <p className="text-slate-600 dark:text-slate-400 mt-2 font-medium">Your notes, perfectly linked together.</p>
-      </div>
-
-      <div className="relative w-full h-full flex items-center justify-center perspective-1000">
-        <motion.div className="absolute w-24 h-24 md:w-32 md:h-32 bg-purple-600 rounded-full blur-[40px] md:blur-[50px] shadow-[0_0_100px_rgba(147,51,234,1)] animate-pulse" style={{ scale: coreScale }} />
-
-        <svg className="absolute inset-0 w-full h-full pointer-events-none">
-          {nodes.map((node, i) => {
-            const x2 = useTransform(spread, s => `calc(50% + ${node.x * s}px)`)
-            const y2 = useTransform(spread, s => `calc(50% + ${node.y * s}px)`)
-            return (
-              <g key={i}>
-                <motion.line x1="50%" y1="50%" x2={x2} y2={y2} stroke="rgba(168,85,247,0.6)" strokeWidth="4" strokeDasharray="6 6" className="blur-[2px]" />
-                <motion.line x1="50%" y1="50%" x2={x2} y2={y2} stroke="rgba(216,180,254,0.9)" strokeWidth="2" strokeDasharray="6 6" />
-              </g>
-            )
-          })}
-        </svg>
-        
-        {nodes.map((node, i) => {
-          const moveX = useTransform(spread, s => node.x * s)
-          const moveY = useTransform(spread, s => node.y * s)
-          
-          return (
-            <motion.div key={i} className="absolute flex flex-col items-center" style={{ x: moveX, y: moveY }}>
-              <div className="w-10 h-10 md:w-16 md:h-16 rounded-full bg-slate-900/50 border border-purple-400 shadow-[0_0_20px_rgba(168,85,247,0.8)] backdrop-blur-md flex items-center justify-center">
-                <BookOpen className="w-5 h-5 md:w-8 md:h-8 text-purple-300" />
-              </div>
-              <span className="text-xs md:text-sm text-white font-bold mt-2 bg-slate-900/80 px-3 py-1 rounded-full border border-purple-500/30 whitespace-nowrap">{node.label}</span>
-            </motion.div>
-          )
-        })}
-      </div>
-    </motion.div>
-  )
-}
-
-// --- Scene 11: Analytics Cityscape (0.76 - 0.84) ---
-const AnalyticsScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.76, 0.78, 0.82, 0.84], [0, 1, 1, 0])
-  
-  return (
-    <motion.div className="absolute inset-0 flex flex-col items-center justify-end z-40 pointer-events-none overflow-hidden pb-20 md:pb-32" style={{ opacity }}>
-      <div className="absolute top-12 md:top-20 text-center z-50 px-4">
-        <h2 className="text-4xl md:text-6xl font-black text-slate-900 dark:text-white drop-shadow-lg">
-          Visualize <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-emerald-600">Growth.</span>
-        </h2>
-      </div>
-
-      <div className="w-full h-[50vh] md:h-[60vh] max-w-5xl relative perspective-1000 flex items-end justify-center gap-2 md:gap-8 px-4 pb-12 border-b-4 border-emerald-500/30" style={{ transform: 'rotateX(20deg)' }}>
-        {[10, 20, 35, 50, 65, 80, 100].map((h, i) => {
-          const height = useTransform(progress, [0.76 + (i * 0.004), 0.79 + (i * 0.004)], ['0%', `${h}%`])
-          return (
-            <motion.div key={i} className="w-10 md:w-24 bg-gradient-to-t from-emerald-900 via-emerald-600 to-emerald-400 rounded-t-xl border-t-4 border-l-4 border-emerald-300 shadow-[0_0_40px_rgba(16,185,129,0.4)] relative" style={{ height }}>
-              {h === 100 && (
-                <div className="absolute -top-12 md:-top-16 left-1/2 -translate-x-1/2 bg-emerald-500 text-white font-black text-xl md:text-3xl px-4 md:px-6 py-2 rounded-full shadow-[0_0_40px_rgba(16,185,129,1)] border-2 border-emerald-300">
-                  A+
-                </div>
-              )}
-            </motion.div>
-          )
-        })}
-      </div>
-    </motion.div>
-  )
-}
-
-// --- Scene 12: Settings Control Room (0.84 - 0.93) ---
-const SettingsScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.84, 0.86, 0.91, 0.93], [0, 1, 1, 0])
-  const explode = useTransform(progress, [0.84, 0.90], [0, 100])
-
-  return (
-    <motion.div className="absolute inset-0 flex items-center justify-center z-40 pointer-events-none px-4" style={{ opacity }}>
-      <div className="absolute top-12 md:top-20 text-center z-50">
-        <h2 className="text-4xl md:text-6xl font-black text-slate-900 dark:text-white drop-shadow-lg">
-          Total <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-cyan-400">Control.</span>
-        </h2>
-      </div>
-
-      <div className="relative perspective-1000 w-full max-w-2xl h-[400px] md:h-[500px]">
-        {/* Main Base Plate */}
-        <motion.div className="absolute inset-0 bg-slate-100 dark:bg-slate-800/80 backdrop-blur-xl border border-slate-300 dark:border-slate-600 rounded-3xl shadow-2xl" style={{ rotateX: 45, rotateZ: -20 }} />
-
-        {/* Central Core */}
-        <motion.div 
-          className="absolute inset-0 flex items-center justify-center pointer-events-none"
-          style={{ 
-            rotateX: 45, rotateZ: -20,
-            z: useTransform(explode, [0, 100], [0, 20])
-          }}
-        >
-          <div className="w-32 h-32 md:w-48 md:h-48 rounded-full border-4 border-cyan-500/20 flex items-center justify-center relative">
-            <div className="absolute inset-0 rounded-full border-t-4 border-cyan-500 animate-[spin_4s_linear_infinite]" />
-            <div className="absolute inset-4 rounded-full border-b-4 border-blue-500 animate-[spin_3s_linear_infinite_reverse]" />
-            <div className="w-16 h-16 md:w-24 md:h-24 bg-gradient-to-tr from-cyan-600 to-blue-600 rounded-full shadow-[0_0_50px_rgba(6,182,212,0.6)] animate-pulse flex items-center justify-center">
-              <Zap className="text-white w-8 h-8 md:w-10 md:h-10" />
-            </div>
+    <div className="w-full bg-slate-950 text-white">
+      <div className="mx-auto max-w-5xl px-5 py-16 md:py-24 grid gap-6 md:grid-cols-2">
+        {sections.map((sec, i) => (
+          <div
+            key={i}
+            className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 md:p-7 flex flex-col gap-2"
+          >
+            <span className="text-xs font-bold uppercase tracking-widest text-theme-400">
+              {String(i + 1).padStart(2, '0')} · {copy.chapters[i]}
+            </span>
+            <h2 className="font-heading text-2xl font-black text-white">{sec.title}</h2>
+            <p className="text-sm leading-relaxed text-slate-300">{sec.desc}</p>
           </div>
-        </motion.div>
-
-        {/* Floating Toggles */}
-        <motion.div className="absolute top-4 md:top-20 left-2 md:left-20 bg-white dark:bg-slate-900 p-3 md:p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center gap-3 shadow-xl" style={{ x: useTransform(explode, [0,100], [0, -20]), y: useTransform(explode, [0,100], [0, -40]), z: useTransform(explode, [0,100], [0, 50]) }}>
-          <Settings className="text-cyan-500 w-5 h-5 md:w-6 md:h-6" />
-          <span className="text-slate-800 dark:text-white font-bold text-sm md:text-base">Auto-Sync</span>
-          <div className="w-10 md:w-12 h-5 md:h-6 bg-cyan-500 rounded-full relative ml-2 md:ml-4 shadow-[0_0_10px_rgba(6,182,212,0.5)]"><div className="absolute right-1 top-1 w-3 md:w-4 h-3 md:h-4 bg-white rounded-full" /></div>
-        </motion.div>
-
-        {/* Floating Color Picker */}
-        <motion.div className="absolute bottom-4 md:bottom-20 right-2 md:right-20 bg-white dark:bg-slate-900 p-3 md:p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col gap-2 shadow-xl" style={{ x: useTransform(explode, [0,100], [0, 20]), y: useTransform(explode, [0,100], [0, 40]), z: useTransform(explode, [0,100], [0, 80]) }}>
-          <span className="text-slate-800 dark:text-white font-bold mb-1 text-xs md:text-sm">Theme Engine</span>
-          <div className="flex gap-2">
-            {['bg-rose-500', 'bg-cyan-500', 'bg-emerald-500', 'bg-purple-500'].map((c,i) => (
-              <div key={i} className={`w-6 h-6 md:w-8 md:h-8 rounded-full ${c} border-2 ${i===1 ? 'border-slate-800 dark:border-white scale-110 shadow-[0_0_15px_rgba(6,182,212,0.8)]' : 'border-transparent'}`} />
-            ))}
-          </div>
-        </motion.div>
+        ))}
       </div>
-    </motion.div>
+      <FinaleSection copy={copy} hasSession={hasSession} />
+    </div>
   )
 }
 
+// ============================================================================
+// Aligned 12-Scene Cinematic Dark Gradient Palette
+// ============================================================================
+const BG_STOPS = [
+  0,
+  1 / 12,
+  2 / 12,
+  3 / 12,
+  4 / 12,
+  5 / 12,
+  6 / 12,
+  7 / 12,
+  8 / 12,
+  9 / 12,
+  10 / 12,
+  11 / 12,
+  1,
+]
 
-// --- Scene 13: Grand Finale (0.93 - 1.0) ---
-const FinaleScene = ({ progress }) => {
-  const opacity = useTransform(progress, [0.93, 0.95], [0, 1])
-  const scale = useTransform(progress, [0.93, 1], [0.8, 1])
-  const glow = useTransform(progress, [0.95, 1], [0, 1])
-
-  return (
-    <motion.div className="absolute inset-0 flex items-center justify-center z-50 pointer-events-auto" style={{ opacity }}>
-      <motion.div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-theme-500/10 via-white dark:via-slate-900 to-slate-100 dark:to-black z-0" style={{ opacity: glow }} />
-      
-      <motion.div className="text-center relative z-10 px-4" style={{ scale }}>
-        <h2 className="text-5xl md:text-8xl font-black text-slate-900 dark:text-white tracking-tighter drop-shadow-[0_0_50px_rgba(255,255,255,0.5)] mb-8">
-          Unleash Your <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-theme-500 to-purple-500">Potential.</span>
-        </h2>
-        
-        <a href="https://axon-com.vercel.app/login" className="px-8 md:px-10 py-4 md:py-5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-full font-black text-lg md:text-2xl hover:scale-105 transition-transform shadow-[0_0_40px_rgba(0,0,0,0.2)] dark:shadow-[0_0_40px_rgba(255,255,255,0.4)] flex w-fit items-center gap-3 mx-auto">
-          Try Axon Now <ChevronRight className="w-5 h-5 md:w-6 md:h-6" />
-        </a>
-      </motion.div>
-    </motion.div>
-  )
-}
+const BG_GRADIENTS = [
+  'linear-gradient(135deg, #0b1224 0%, #020617 100%)', // 1. Ecosystem
+  'linear-gradient(135deg, #0f2042 0%, #081226 100%)', // 2. Timetable
+  'linear-gradient(135deg, #1b1742 0%, #0a1024 100%)', // 3. Smart Alerts
+  'linear-gradient(135deg, #27104e 0%, #0c1026 100%)', // 4. AI Chat
+  'linear-gradient(135deg, #082d3f 0%, #050d1e 100%)', // 5. Study Plan
+  'linear-gradient(135deg, #142834 0%, #090e1f 100%)', // 6. Deadlines Matrix
+  'linear-gradient(135deg, #3c0a1d 0%, #0b0916 100%)', // 7. Exams
+  'linear-gradient(135deg, #261a38 0%, #0c0e1d 100%)', // 8. Reminders
+  'linear-gradient(135deg, #030712 0%, #000000 100%)', // 9. Focus Mode (Obsidian)
+  'linear-gradient(135deg, #241047 0%, #070a18 100%)', // 10. Knowledge Base
+  'linear-gradient(135deg, #06382b 0%, #040d18 100%)', // 11. Analytics
+  'linear-gradient(135deg, #0b2239 0%, #071126 100%)', // 12. Settings Control
+  'linear-gradient(135deg, #071126 0%, #071126 100%)', // Seamless handoff into Finale
+]
 
 export default function LandingHelo() {
+  const { language } = useLanguage()
+  const copy = HELO_COPY[language] || HELO_COPY.en
+  const outletCtx = useOutletContext() || {}
+  const hasSession = Boolean(outletCtx.hasSession)
+  const prefersReducedMotion = useReducedMotion()
+
   const containerRef = useRef(null)
+  const finaleRef = useRef(null)
   const [scrollContainer, setScrollContainer] = useState(null)
-  const [isDark, setIsDark] = useState(false)
+  const [activeScene, setActiveScene] = useState(0)
+  const [inFinale, setInFinale] = useState(false)
+  const [isCompact, setIsCompact] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  )
 
   useEffect(() => {
     setScrollContainer(document.getElementById('main-scroll-container'))
-    setIsDark(document.documentElement.classList.contains('dark'))
-    const observer = new MutationObserver(() => setIsDark(document.documentElement.classList.contains('dark')))
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => observer.disconnect()
+    const onResize = () => setIsCompact(window.innerWidth < 640)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
   }, [])
-  
+
+  // Detect when user reaches Finale section so the chapter rail highlights chapter 13
+  useEffect(() => {
+    const el = finaleRef.current
+    if (!el || !scrollContainer) return
+    const observer = new IntersectionObserver(
+      ([entry]) => setInFinale(entry.isIntersecting),
+      { root: scrollContainer, threshold: 0.35 }
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [scrollContainer])
+
   const { scrollYProgress } = useScroll({
     target: containerRef,
     container: scrollContainer ? { current: scrollContainer } : undefined,
-    offset: ["start start", "end end"]
+    offset: ['start start', 'end end'],
   })
 
+  // Crisp, responsive spring — eliminates sluggish drift into blurry mid-transitions
   const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 40,
-    damping: 15,
-    restDelta: 0.001
+    stiffness: 125,
+    damping: 26,
+    mass: 0.35,
+    restDelta: 0.0008,
   })
 
-  // Light Mode Cohesive Palette
-  const bgColors = useTransform(smoothProgress, 
-    [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], 
-    [
-      'linear-gradient(135deg, #0f172a 0%, #020617 100%)', // Eco (Forced Dark for aesthetic)
-      'linear-gradient(135deg, #e0f2fe 0%, #e0e7ff 100%)', // Waterfall
-      'linear-gradient(135deg, #f3e8ff 0%, #e0e7ff 100%)', // Alerts
-      'linear-gradient(135deg, #f3e8ff 0%, #fae8ff 100%)', // Chat
-      'linear-gradient(135deg, #ecfeff 0%, #e0f2fe 100%)', // Plan
-      'linear-gradient(135deg, #fce7f3 0%, #f3e8ff 100%)', // Matrix
-      'linear-gradient(135deg, #fff1f2 0%, #ffedd5 100%)', // Exams
-      'linear-gradient(135deg, #020617 0%, #000000 100%)', // Void
-      'linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%)', // Base
-      'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)', // Analytics
-      'linear-gradient(135deg, #f8fbff 0%, #EEF4FB 100%)', // Finale
-    ]
+  const progressScaleX = useTransform(smoothProgress, [0, 1], [0, 1])
+  const bgGradient = useTransform(smoothProgress, BG_STOPS, BG_GRADIENTS)
+
+  useMotionValueEvent(smoothProgress, 'change', (latest) => {
+    const clamped = Math.max(0, Math.min(0.9999, latest))
+    const idx = Math.min(SCENE_COUNT - 1, Math.floor(clamped * SCENE_COUNT))
+    setActiveScene((prev) => (prev === idx ? prev : idx))
+  })
+
+  const jumpToChapter = useCallback(
+    (chapterIndex) => {
+      const scroller = scrollContainer || document.getElementById('main-scroll-container')
+      if (!scroller) return
+
+      if (chapterIndex >= SCENE_COUNT) {
+        finaleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        return
+      }
+
+      const container = containerRef.current
+      if (!container) return
+      const scrollableSpan = Math.max(1, container.offsetHeight - scroller.clientHeight)
+      const targetProgress = chapterIndex === 0 ? 0 : SCENE_WINDOWS[chapterIndex].center
+      scroller.scrollTo({
+        top: Math.round(targetProgress * scrollableSpan),
+        behavior: 'smooth',
+      })
+    },
+    [scrollContainer]
   )
 
-  // Dark Mode Cohesive Palette
-  const darkBgColors = useTransform(smoothProgress, 
-    [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], 
-    [
-      'linear-gradient(135deg, #0f172a 0%, #020617 100%)', // Eco
-      'linear-gradient(135deg, #172554 0%, #0f172a 100%)', // Waterfall
-      'linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%)', // Alerts
-      'linear-gradient(135deg, #2e1065 0%, #0f172a 100%)', // Chat
-      'linear-gradient(135deg, #083344 0%, #020617 100%)', // Plan
-      'linear-gradient(135deg, #2e1065 0%, #0f172a 100%)', // Matrix
-      'linear-gradient(135deg, #4c0519 0%, #020617 100%)', // Exams
-      'linear-gradient(135deg, #000000 0%, #000000 100%)', // Void
-      'linear-gradient(135deg, #2e1065 0%, #020617 100%)', // Base
-      'linear-gradient(135deg, #064e3b 0%, #020617 100%)', // Analytics
-      'linear-gradient(135deg, #0f172a 0%, #020617 100%)', // Finale
-    ]
-  )
+  const currentChapter = inFinale ? SCENE_COUNT : activeScene
+  const shouldMount = (idx) => Math.abs(idx - activeScene) <= 1
 
   return (
     <>
       <SEO
-        title="Helo - The Interactive 3D Ecosystem | Axon"
-        description="Experience the interactive 3D universe of Axon's intelligent student tools, orbiting around your academic success."
+        title={copy.seoTitle}
+        description={copy.seoDesc}
         keywords="Axon Helo, 3D student dashboard, interactive study tools, student productivity ecosystem"
       />
-      <div className="w-full bg-white dark:bg-slate-900 selection:bg-theme-500/30 -mt-[73px]">
-      
-      {/* 2600vh Container for 13 distinct scenes */}
-      <div ref={containerRef} className="h-[2600vh] relative">
-        <motion.div 
-          className="sticky top-0 h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-center will-change-transform"
-          style={{ background: isDark ? darkBgColors : bgColors }}
-        >
-          {/* Animated Background Mesh */}
-          <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <div className={`absolute w-[800px] h-[800px] -top-[400px] -right-[400px] rounded-full blur-[100px] md:blur-[120px] animate-[pulse_8s_ease-in-out_infinite] ${isDark ? 'bg-theme-600/20' : 'bg-theme-300/30'}`} />
-            <div className={`absolute w-[600px] h-[600px] -bottom-[300px] -left-[300px] rounded-full blur-[100px] md:blur-[120px] animate-[pulse_10s_ease-in-out_infinite_reverse] ${isDark ? 'bg-purple-600/20' : 'bg-purple-300/30'}`} />
+
+      {prefersReducedMotion ? (
+        <ReducedMotionView copy={copy} hasSession={hasSession} />
+      ) : (
+        <div className="w-full bg-slate-950 selection:bg-theme-500/30 -mt-[76px]">
+          {/* 1200vh Container for 12 crisp sticky scenes (~100vh per scene) */}
+          <div ref={containerRef} className="h-[1200vh] relative">
+            <motion.div
+              className="sticky top-0 h-[100dvh] w-full overflow-hidden flex flex-col items-center justify-center will-change-transform"
+              style={{ background: bgGradient }}
+            >
+              {/* Slim Top Scroll Progress Bar right under the sticky header */}
+              <motion.div
+                className="fixed lg:absolute top-[74px] md:top-[76px] left-0 right-0 h-[2px] bg-gradient-to-r from-blue-400 via-theme-400 to-purple-500 origin-left z-50 pointer-events-none"
+                style={{ scaleX: progressScaleX }}
+              />
+
+              {/* Subtle Ambient Background Mesh */}
+              <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                <div className="absolute w-[620px] h-[620px] -top-[300px] -right-[260px] rounded-full blur-[110px] bg-theme-600/18" />
+                <div className="absolute w-[520px] h-[520px] -bottom-[260px] -left-[220px] rounded-full blur-[110px] bg-purple-600/18" />
+              </div>
+
+              {/* Active-Window Mounted Scenes (at most 3 scenes in DOM at once) */}
+              <div className="absolute inset-0">
+                {shouldMount(0) && (
+                  <EcosystemScene
+                    progress={smoothProgress}
+                    win={SCENE_WINDOWS[0]}
+                    copy={copy}
+                    isActive={activeScene === 0}
+                    onSkip={() => jumpToChapter(SCENE_COUNT)}
+                  />
+                )}
+                {shouldMount(1) && (
+                  <WaterfallScene progress={smoothProgress} win={SCENE_WINDOWS[1]} copy={copy} />
+                )}
+                {shouldMount(2) && (
+                  <SmartAlertsScene progress={smoothProgress} win={SCENE_WINDOWS[2]} copy={copy} />
+                )}
+                {shouldMount(3) && (
+                  <ChatScene progress={smoothProgress} win={SCENE_WINDOWS[3]} copy={copy} />
+                )}
+                {shouldMount(4) && (
+                  <StudyPlanScene progress={smoothProgress} win={SCENE_WINDOWS[4]} copy={copy} />
+                )}
+                {shouldMount(5) && (
+                  <MatrixScene progress={smoothProgress} win={SCENE_WINDOWS[5]} copy={copy} />
+                )}
+                {shouldMount(6) && (
+                  <ExamsScene progress={smoothProgress} win={SCENE_WINDOWS[6]} copy={copy} />
+                )}
+                {shouldMount(7) && (
+                  <RemindersScene progress={smoothProgress} win={SCENE_WINDOWS[7]} copy={copy} />
+                )}
+                {shouldMount(8) && (
+                  <FocusScene progress={smoothProgress} win={SCENE_WINDOWS[8]} copy={copy} />
+                )}
+                {shouldMount(9) && (
+                  <KnowledgeScene
+                    progress={smoothProgress}
+                    win={SCENE_WINDOWS[9]}
+                    copy={copy}
+                    isCompact={isCompact}
+                  />
+                )}
+                {shouldMount(10) && (
+                  <AnalyticsScene progress={smoothProgress} win={SCENE_WINDOWS[10]} copy={copy} />
+                )}
+                {shouldMount(11) && (
+                  <SettingsScene
+                    progress={smoothProgress}
+                    win={SCENE_WINDOWS[11]}
+                    copy={copy}
+                    isActive={activeScene === 11}
+                  />
+                )}
+              </div>
+
+              {/* Desktop Right-Side Chapter Navigation Rail */}
+              <nav
+                aria-label="Scene navigation"
+                className="hidden lg:flex flex-col items-end gap-1.5 absolute right-5 top-1/2 -translate-y-1/2 z-50"
+              >
+                {copy.chapters.map((label, idx) => {
+                  const active = currentChapter === idx
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => jumpToChapter(idx)}
+                      aria-label={`Jump to ${label}`}
+                      aria-current={active ? 'step' : undefined}
+                      className="group !min-h-[24px] !min-w-[24px] py-1 px-1.5 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <span
+                        className={`text-[11px] font-semibold tracking-wide transition-all duration-200 px-2 py-0.5 rounded-full backdrop-blur-md ${
+                          active
+                            ? 'opacity-100 text-white bg-slate-900/85 border border-white/15 translate-x-0'
+                            : 'opacity-0 translate-x-1 text-slate-300 bg-slate-900/75 group-hover:opacity-100 group-hover:translate-x-0'
+                        }`}
+                      >
+                        {label}
+                      </span>
+                      <span
+                        className={`block rounded-full transition-all duration-200 ${
+                          active
+                            ? 'w-2.5 h-6 bg-gradient-to-b from-blue-400 to-purple-400 shadow-[0_0_12px_rgba(96,165,250,0.75)]'
+                            : 'w-2 h-2 bg-white/30 group-hover:bg-white/75'
+                        }`}
+                      />
+                    </button>
+                  )
+                })}
+              </nav>
+
+              {/* Mobile / Tablet Compact Floating Chapter Pill */}
+              <div className="lg:hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/85 px-2 py-1 shadow-2xl backdrop-blur-xl">
+                <button
+                  type="button"
+                  onClick={() => jumpToChapter(Math.max(0, currentChapter - 1))}
+                  disabled={currentChapter === 0}
+                  aria-label={copy.prevScene}
+                  className="!min-h-[36px] !min-w-[36px] w-9 h-9 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/10 disabled:opacity-30"
+                >
+                  <ChevronUp className="w-4 h-4" />
+                </button>
+                <div className="px-2.5 flex items-center justify-center whitespace-nowrap">
+                  <span className="text-[11px] font-bold text-theme-300 tabular-nums">
+                    {String(currentChapter + 1).padStart(2, '0')} {copy.chapterOf}{' '}
+                    {copy.chapters.length}
+                  </span>
+                  <span className="mx-1.5 text-slate-600">·</span>
+                  <span className="text-xs font-bold text-white">{copy.chapters[currentChapter]}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => jumpToChapter(Math.min(SCENE_COUNT, currentChapter + 1))}
+                  aria-label={copy.nextScene}
+                  className="!min-h-[36px] !min-w-[36px] w-9 h-9 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/10"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+              </div>
+            </motion.div>
           </div>
 
-          <div className="absolute inset-0 top-[73px]">
-            <EcosystemScene progress={smoothProgress} />
-            <WaterfallScene progress={smoothProgress} />
-            <SmartAlertsScene progress={smoothProgress} />
-            <ChatScene progress={smoothProgress} />
-            <StudyPlanScene progress={smoothProgress} />
-            <MatrixScene progress={smoothProgress} />
-            <ExamsScene progress={smoothProgress} />
-            <RemindersScene progress={smoothProgress} />
-            <FocusScene progress={smoothProgress} />
-            <KnowledgeScene progress={smoothProgress} />
-            <AnalyticsScene progress={smoothProgress} />
-            <SettingsScene progress={smoothProgress} />
-            <FinaleScene progress={smoothProgress} />
-          </div>
-        </motion.div>
-      </div>
-    </div>
-  </>
+          {/* Scene 13: Seamless Grand Finale Flow Section */}
+          <FinaleSection finaleRef={finaleRef} copy={copy} hasSession={hasSession} />
+        </div>
+      )}
+    </>
   )
 }
