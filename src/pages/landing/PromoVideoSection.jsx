@@ -4,9 +4,9 @@ import { useLanguage } from '../../components/LanguageProvider'
 
 const VIDEO_COPY = {
   en: {
-    badge: '45-Second Product Film',
+    badge: '47-Second Product Film',
     title: 'See Axon in action',
-    desc: 'Watch how timetable OCR, AI study helper, CGPA simulation, and daily habit streaks come together in one fast workspace.',
+    desc: 'Watch how timetable OCR, AI study helper, GPA simulation, meal scanning, and daily habit streaks come together in one fast workspace.',
     unmute: 'Play with sound',
     mute: 'Mute',
     pause: 'Pause',
@@ -14,9 +14,9 @@ const VIDEO_COPY = {
     fullscreen: 'Fullscreen'
   },
   zh: {
-    badge: '45 秒产品宣传片',
-    title: '45 秒看懂 Axon 怎么帮你省时间',
-    desc: '直观预览截图导入课表、流式 AI 助手、多高校 CGPA 模拟与每日连胜打卡的完整体验。',
+    badge: '47 秒产品宣传片',
+    title: '47 秒看懂 Axon 怎么帮你省时间',
+    desc: '直观预览截图导入课表、流式 AI 助手、GPA 模拟与课程计算、AI 拍照识餐与每日连胜打卡的完整体验。',
     unmute: '开启声音观看',
     mute: '静音',
     pause: '暂停',
@@ -24,9 +24,9 @@ const VIDEO_COPY = {
     fullscreen: '全屏'
   },
   bm: {
-    badge: 'Video Produk 45 Saat',
+    badge: 'Video Produk 47 Saat',
     title: 'Lihat Axon beraksi',
-    desc: 'Tonton bagaimana import jadual OCR, pembantu belajar AI, simulator CGPA dan penjejakan tabiat bergabung dalam satu aplikasi.',
+    desc: 'Tonton bagaimana import jadual OCR, pembantu belajar AI, simulator GPA, imbasan makanan AI dan penjejakan tabiat bergabung dalam satu aplikasi.',
     unmute: 'Main dengan bunyi',
     mute: 'Bisu',
     pause: 'Jeda',
@@ -146,15 +146,15 @@ export default function PromoVideoSection() {
               <span className="ml-2 font-mono text-[11px] font-medium text-slate-400">axon-official-promo.mp4</span>
             </div>
             <span className="rounded-full bg-white/5 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-              HD · 0:45
+              HD · 0:47
             </span>
           </div>
 
           <div className="relative aspect-video w-full bg-black">
             <video
               ref={videoRef}
-              src="/media/axon-promo.mp4"
-              poster="/media/axon-promo-poster.jpg"
+              src="/media/axon-promo.mp4?v=47s"
+              poster="/media/axon-promo-poster.jpg?v=47s"
               muted={muted}
               loop
               playsInline
