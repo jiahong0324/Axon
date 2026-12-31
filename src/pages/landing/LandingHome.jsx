@@ -8,7 +8,6 @@ import { useLanguage } from '../../components/LanguageProvider'
 import SEO from '../../components/SEO'
 import Modal from '../../components/Modal'
 import PromoVideoSection from './PromoVideoSection'
-import LandingShowcase from './LandingShowcase'
 import LandingTestimonials from './LandingTestimonials'
 
 const LANDING_COPY = {
@@ -390,10 +389,7 @@ export default function LandingHome() {
       {/* Official 45s Promo Video Showcase */}
       <PromoVideoSection />
 
-      {/* Real Product Screenshots & Interactive Tour */}
-      <LandingShowcase />
-
-      <section className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-20 border-t border-slate-200 dark:border-white/10">
+      <section className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-20">
         <SectionIntro
           eyebrow={copy.featuresEyebrow}
           title={copy.featuresTitle}

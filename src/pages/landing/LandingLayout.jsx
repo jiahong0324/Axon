@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
-import { ChevronRight, Globe, Menu, X } from 'lucide-react'
+import { ChevronRight, Menu, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import SplashLoading from '../../components/SplashLoading'
 import { useLanguage } from '../../components/LanguageProvider'
@@ -29,7 +29,7 @@ function FooterGroup({ title, links, searchStr = '' }) {
 export default function LandingLayout() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { language, changeLanguage } = useLanguage()
+  const { language } = useLanguage()
   const copy = LANDING_NAV_COPY[language] || LANDING_NAV_COPY.en
   const [hasSession, setHasSession] = useState(false)
   const [sessionLoading, setSessionLoading] = useState(true)
@@ -123,21 +123,6 @@ export default function LandingLayout() {
           </div>
 
           <div className="hidden items-center gap-3 lg:flex">
-            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/70 p-1 dark:border-white/10 dark:bg-white/5" role="group" aria-label="Language switcher">
-              <Globe className="ml-1.5 h-3.5 w-3.5 text-slate-400" />
-              {[['en', 'EN'], ['zh', '中文'], ['bm', 'BM']].map(([code, label]) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => changeLanguage(code)}
-                  className={`!min-h-0 !min-w-0 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
-                    language === code ? 'bg-theme-600 text-white' : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
             {hasSession ? (
               <Link to="/onboarding" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-theme-600 px-5 text-sm font-semibold text-white shadow-lg shadow-theme-600/20 transition hover:bg-theme-700">
                 {copy.dashboard}
@@ -172,20 +157,6 @@ export default function LandingLayout() {
               </Link>
             ))}
             <div className="my-3 h-px bg-slate-200/50 dark:bg-white/10" />
-            <div className="mb-3 flex items-center justify-center gap-2">
-              {[['en', 'English'], ['zh', '中文'], ['bm', 'BM']].map(([code, label]) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => changeLanguage(code)}
-                  className={`flex-1 rounded-xl py-2 text-xs font-bold transition-colors ${
-                    language === code ? 'bg-theme-600 text-white' : 'border border-slate-200 text-slate-600 dark:border-white/10 dark:text-slate-300'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
             <div className="flex flex-wrap items-center gap-3">
               {hasSession ? (
                 <Link to="/onboarding" className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-2xl bg-theme-600 px-5 text-sm font-bold text-white shadow-lg shadow-theme-600/30 transition hover:bg-theme-700">
